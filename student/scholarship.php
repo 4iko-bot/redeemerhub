@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/navbar_side.php';
 
 // Define scholarships data
@@ -266,10 +267,10 @@ render_app_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'Scholarships — enrollero',
     'sectionLabel' => 'Student',
-    'userName' => 'Juan Dela Cruz',
-    'userRole' => 'Student',
+    'userName' => $loggedInUserName,
+    'userRole' => ucfirst($loggedInUserRole),
     'brandPrimary' => 'HRSK',
     'brandSecondary' => 'enrollero',
-    'signOutHref' => '../login.php',
+    'signOutHref' => '../logout.php',
 ]);
 ?>

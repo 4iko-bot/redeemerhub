@@ -34,7 +34,7 @@ function render_app_shell(array $options): void {
     $pageTitle   = $options['pageTitle'] ?? 'Student Portal';
     $userName    = $options['userName'] ?? 'Student';
     $userRole    = $options['userRole'] ?? 'Student';
-    $signOutHref = $options['signOutHref'] ?? '../login.php';
+    $signOutHref = $options['signOutHref'] ?? '../logout.php';
 
     $currentFile = basename($_SERVER['SCRIPT_NAME']);
 

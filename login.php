@@ -3,9 +3,8 @@
 session_start();
 require_once __DIR__ . '/includes/db.php';
 
-// If already logged in, skip straight past the login form.
 if (!empty($_SESSION['user_id'])) {
-    header('Location: dashboard.php');
+    header('Location: student/enrollment.php');
     exit;
 }
 
@@ -19,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($emailValue === '' || $password === '') {
         $errors[] = 'Please enter both your email and password.';
     } else {
-        $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_role, user_password FROM users WHERE user_email = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_last_name, user_role, user_password FROM users WHERE user_email = ? LIMIT 1');
         $stmt->execute([$emailValue]);
         $user = $stmt->fetch();
 
@@ -28,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_id']   = $user['user_id'];
             $_SESSION['user_role'] = $user['user_role'];
             $_SESSION['user_name'] = $user['user_first_name'];
+            $_SESSION['user_last_name'] = $user['user_last_name'];
 
             header('Location: student/enrollment.php');
             exit;

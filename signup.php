@@ -4,7 +4,7 @@ session_start();
 require_once __DIR__ . '/includes/db.php';
 
 if (!empty($_SESSION['user_id'])) {
-    header('Location: dashboard.php');
+    header('Location: student/enrollment.php');
     exit;
 }
 
@@ -41,20 +41,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
-        $stmt = $pdo->prepare('SELECT user_id FROM users WHERE user_email = ? LIMIT 1');
-        $stmt = $pdo->prepare(
-          'INSERT INTO users (user_role, user_first_name, user_last_name, user_email, user_phone, user_password)
-          VALUES (?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([$values['email']]);
-        if ($stmt->fetch()) {
+        $checkStmt = $pdo->prepare('SELECT user_id FROM users WHERE user_email = ? LIMIT 1');
+        $checkStmt->execute([$values['email']]);
+        if ($checkStmt->fetch()) {
             $errors[] = 'An account with that email already exists.';
         }
     }
 
     if (empty($errors)) {
         $stmt = $pdo->prepare(
-            'INSERT INTO users (role, first_name, last_name, email, phone, password_hash)
+            'INSERT INTO users (user_role, user_first_name, user_last_name, user_email, user_phone, user_password)
              VALUES (?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
@@ -70,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_id']   = $pdo->lastInsertId();
         $_SESSION['user_role'] = $values['role'];
         $_SESSION['user_name'] = $values['firstName'];
+        $_SESSION['user_last_name'] = $values['lastName'];
 
         header('Location: student/enrollment.php');
         exit;

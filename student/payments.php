@@ -48,7 +48,6 @@ $steps = [
 ];
 
 // Get active tab from session or default to 'tuition'
-session_start();
 $activeTab = $_POST['activeTab'] ?? $_SESSION['activeTab'] ?? 'tuition';
 $_SESSION['activeTab'] = $activeTab;
 

@@ -35,7 +35,6 @@ $categoryStyles = [
 $monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // Handle month navigation via POST
-session_start();
 $viewYear = $_POST['viewYear'] ?? $_SESSION['calendarYear'] ?? 2027;
 $viewMonth = $_POST['viewMonth'] ?? $_SESSION['calendarMonth'] ?? 4; // 0-indexed, 4 = May
 

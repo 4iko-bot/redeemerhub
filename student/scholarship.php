@@ -41,8 +41,6 @@ $scholarships = [
   ],
 ];
 
-session_start();
-
 // Initialize applied map from session
 $appliedMap = $_SESSION['scholarships'] ?? [];
 

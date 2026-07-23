@@ -19,19 +19,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($emailValue === '' || $password === '') {
         $errors[] = 'Please enter both your email and password.';
     } else {
-        $stmt = $pdo->prepare('SELECT id, first_name, role, password_hash FROM users WHERE email = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_role, user_password FROM users WHERE user_email = ? LIMIT 1');
         $stmt->execute([$emailValue]);
         $user = $stmt->fetch();
 
-        if ($user && password_verify($password, $user['password_hash'])) {
-            // Prevent session fixation.
+        if ($user && password_verify($password, $user['user_password'])) {
             session_regenerate_id(true);
+            $_SESSION['user_id']   = $user['user_id'];
+            $_SESSION['user_role'] = $user['user_role'];
+            $_SESSION['user_name'] = $user['user_first_name'];
 
-            $_SESSION['user_id']    = $user['id'];
-            $_SESSION['user_role']  = $user['role'];
-            $_SESSION['user_name']  = $user['first_name'];
-
-            header('Location: dashboard.php');
+            header('Location: student/enrollment.php');
             exit;
         } else {
             $errors[] = 'Incorrect email or password.';

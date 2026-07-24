@@ -104,10 +104,25 @@ function render_app_shell(array $options): void {
       <div class="flex-1 min-w-0">
         <div class="border-b border-gray-200 bg-white px-6 md:px-8 py-3">
           <nav class="flex items-center gap-1.5 text-sm text-gray-500">
-            <span><?= htmlspecialchars($options['sectionLabel'] ?? 'Student') ?></span>
-            <?php if ($currentLink): ?>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              <span class="text-gray-900 font-medium"><?= htmlspecialchars($currentLink['label']) ?></span>
+            <?php
+              $breadcrumbs = $options['breadcrumbs'] ?? null;
+            ?>
+            <?php if ($breadcrumbs): ?>
+              <span><?= htmlspecialchars($options['sectionLabel'] ?? 'Student') ?></span>
+              <?php foreach ($breadcrumbs as $crumb): ?>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <?php if (!empty($crumb['href'])): ?>
+                  <a href="<?= htmlspecialchars($crumb['href']) ?>" class="hover:text-gray-700 transition-colors"><?= htmlspecialchars($crumb['label']) ?></a>
+                <?php else: ?>
+                  <span class="text-gray-900 font-medium"><?= htmlspecialchars($crumb['label']) ?></span>
+                <?php endif; ?>
+              <?php endforeach; ?>
+            <?php else: ?>
+              <span><?= htmlspecialchars($options['sectionLabel'] ?? 'Student') ?></span>
+              <?php if ($currentLink): ?>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <span class="text-gray-900 font-medium"><?= htmlspecialchars($currentLink['label']) ?></span>
+              <?php endif; ?>
             <?php endif; ?>
           </nav>
         </div>

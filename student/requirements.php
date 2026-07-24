@@ -3,6 +3,42 @@ require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/navbar_side.php';
 require_once __DIR__ . '/../includes/db.php';
 
+// ===== DOCUMENT DEFINITIONS =====
+// Previously lived in a separate documents_config.php file that was removed.
+// Each entry's key is the doc_type used in the `documents` table.
+$docConfig = [
+    'birth-cert' => [
+        'title' => 'Birth Certificate (PSA)',
+        'description' => 'Original PSA-issued birth certificate',
+        'status' => 'required',
+    ],
+    'report-card' => [
+        'title' => 'Report Card (Form 138)',
+        'description' => 'Latest report card from previous school',
+        'status' => 'required',
+    ],
+    'good-moral' => [
+        'title' => 'Certificate of Good Moral',
+        'description' => 'Issued by previous school',
+        'status' => 'required',
+    ],
+    'esc-form' => [
+        'title' => 'ESC Form',
+        'description' => 'Educational Service Contracting application',
+        'status' => 'required',
+    ],
+    'form-137' => [
+        'title' => 'Form 137/SF 10',
+        'description' => 'Academic Record from previous school',
+        'status' => 'required',
+    ],
+    'waiver' => [
+        'title' => 'Waiver Request of Document',
+        'description' => 'Request Letter to waiver required documents',
+        'status' => 'optional',
+    ],
+];
+
 $steps = [
   ['label' => 'Registration Form'],
   ['label' => 'Document submission'],
@@ -11,14 +47,112 @@ $steps = [
   ['label' => 'Confirmation'],
 ];
 
-$docConfig = require __DIR__ . '/../includes/document_types.php';
+// ===== INLINE UPLOAD / REMOVE HANDLING =====
+// Previously lived in upload_document.php and remove_document.php, which
+// were removed. Both actions now post back to this same page and redirect
+// with a query flag (?uploaded=1, ?removed=1, ?error=...) so the page can
+// show the right banner after reloading.
 
-// ===== SAME STEP LOGIC AS enrollment.php =====
+$uploadDir = __DIR__ . '/../uploads/documents/';
+if (!is_dir($uploadDir)) {
+    mkdir($uploadDir, 0755, true);
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    $docType = $_POST['doc_type'] ?? '';
+
+    // Reject anything that isn't a known document type
+    if (!array_key_exists($docType, $docConfig)) {
+        header('Location: requirements.php?error=invalid_type');
+        exit;
+    }
+
+    if ($action === 'upload') {
+        if (!isset($_FILES['doc_file']) || $_FILES['doc_file']['error'] !== UPLOAD_ERR_OK) {
+            header('Location: requirements.php?error=upload_failed');
+            exit;
+        }
+
+        $file = $_FILES['doc_file'];
+
+        // 5MB max
+        if ($file['size'] > 5 * 1024 * 1024) {
+            header('Location: requirements.php?error=too_large');
+            exit;
+        }
+
+        // Only allow pdf/jpg/jpeg/png
+        $allowedExt = ['pdf', 'jpg', 'jpeg', 'png'];
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowedExt, true)) {
+            header('Location: requirements.php?error=bad_type');
+            exit;
+        }
+
+        // Build a safe, unique filename: userId-docType-timestamp.ext
+        $safeName = $loggedInUserId . '-' . $docType . '-' . time() . '.' . $ext;
+        $destPath = $uploadDir . $safeName;
+
+        if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+            header('Location: requirements.php?error=upload_failed');
+            exit;
+        }
+
+        $relativePath = '../uploads/documents/' . $safeName;
+
+        // Upsert: if this user already has a row for this doc_type, update it;
+        // otherwise insert a new one. Also delete the old file if replacing.
+        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
+        $existing->execute([$loggedInUserId, $docType]);
+        $existingRow = $existing->fetch();
+
+        if ($existingRow) {
+            if (!empty($existingRow['doc_file_path'])) {
+                $oldFilePath = __DIR__ . '/../' . ltrim(str_replace('../', '', $existingRow['doc_file_path']), '/');
+                if (is_file($oldFilePath)) {
+                    @unlink($oldFilePath);
+                }
+            }
+            $update = $pdo->prepare('UPDATE documents SET doc_status = ?, doc_file_path = ? WHERE doc_id = ?');
+            $update->execute(['uploaded', $relativePath, $existingRow['doc_id']]);
+        } else {
+            $insert = $pdo->prepare('INSERT INTO documents (doc_user_id, doc_type, doc_status, doc_file_path) VALUES (?, ?, ?, ?)');
+            $insert->execute([$loggedInUserId, $docType, 'uploaded', $relativePath]);
+        }
+
+        header('Location: requirements.php?uploaded=1');
+        exit;
+    }
+
+    if ($action === 'remove') {
+        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
+        $existing->execute([$loggedInUserId, $docType]);
+        $existingRow = $existing->fetch();
+
+        if ($existingRow) {
+            if (!empty($existingRow['doc_file_path'])) {
+                $oldFilePath = __DIR__ . '/../' . ltrim(str_replace('../', '', $existingRow['doc_file_path']), '/');
+                if (is_file($oldFilePath)) {
+                    @unlink($oldFilePath);
+                }
+            }
+            $delete = $pdo->prepare('DELETE FROM documents WHERE doc_id = ?');
+            $delete->execute([$existingRow['doc_id']]);
+        }
+
+        header('Location: requirements.php?removed=1');
+        exit;
+    }
+
+    header('Location: requirements.php');
+    exit;
+}
+
 $existingStmt = $pdo->prepare('SELECT enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
 $existingStmt->execute([$loggedInUserId]);
 $statusRow = $existingStmt->fetch();
 $registrationComplete = $statusRow && $statusRow['enrec_status'] === 'submitted';
-$currentStep = $registrationComplete ? 1 : 0;
 
 // ===== PULL THIS USER'S UPLOADED DOCS AND MERGE INTO CONFIG =====
 $docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM documents WHERE doc_user_id = ?');
@@ -26,6 +160,24 @@ $docStmt->execute([$loggedInUserId]);
 $uploadedByType = [];
 foreach ($docStmt->fetchAll() as $row) {
     $uploadedByType[$row['doc_type']] = $row;
+}
+
+// Are all *required* (non-optional) documents uploaded?
+$allRequiredUploaded = true;
+foreach ($docConfig as $id => $config) {
+    if ($config['status'] === 'required') {
+        $isUploaded = isset($uploadedByType[$id]) && $uploadedByType[$id]['doc_status'] === 'uploaded';
+        if (!$isUploaded) {
+            $allRequiredUploaded = false;
+            break;
+        }
+    }
+}
+
+// Enrollment step tracker: 0 = nothing, 1 = reg form done, 2 = all required docs uploaded
+$currentStep = 0;
+if ($registrationComplete) {
+    $currentStep = $allRequiredUploaded ? 2 : 1;
 }
 
 $docs = [];
@@ -144,17 +296,20 @@ ob_start();
 
             <?php if ($doc['status'] === 'uploaded'): ?>
               <a href="<?= htmlspecialchars($doc['filePath'] ?? '#') ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">View</a>
-              <form method="post" action="upload_document.php" enctype="multipart/form-data" class="inline-flex">
+              <form method="post" action="requirements.php" enctype="multipart/form-data" class="inline-flex">
+                <input type="hidden" name="action" value="upload">
                 <input type="hidden" name="doc_type" value="<?= htmlspecialchars($doc['id']) ?>">
                 <input type="file" name="doc_file" id="file-<?= htmlspecialchars($doc['id']) ?>" class="hidden" onchange="this.form.submit()">
                 <label for="file-<?= htmlspecialchars($doc['id']) ?>" class="cursor-pointer border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Replace</label>
               </form>
-              <form method="post" action="remove_document.php" class="inline-flex">
+              <form method="post" action="requirements.php" class="inline-flex">
+                <input type="hidden" name="action" value="remove">
                 <input type="hidden" name="doc_type" value="<?= htmlspecialchars($doc['id']) ?>">
                 <button type="submit" class="text-status-red-text hover:bg-status-red-bg font-medium text-sm px-3 py-2 rounded-lg transition-colors">Remove</button>
               </form>
             <?php else: ?>
-              <form method="post" action="upload_document.php" enctype="multipart/form-data" class="inline-flex">
+              <form method="post" action="requirements.php" enctype="multipart/form-data" class="inline-flex">
+                <input type="hidden" name="action" value="upload">
                 <input type="hidden" name="doc_type" value="<?= htmlspecialchars($doc['id']) ?>">
                 <input type="file" name="doc_file" id="file-<?= htmlspecialchars($doc['id']) ?>" class="hidden" onchange="this.form.submit()">
                 <label for="file-<?= htmlspecialchars($doc['id']) ?>" class="cursor-pointer bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Upload</label>

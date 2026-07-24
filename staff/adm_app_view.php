@@ -16,7 +16,7 @@ $stmt->execute([$enrecId]);
 $app = $stmt->fetch();
 
 if (!$app) {
-    header('Location: applications.php');
+    header('Location: adm_applications.php');
     exit;
 }
 
@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
          WHERE enrec_id = ?'
     );
     $stmt->execute([$newStatus, $loggedInUserId, $enrecId]);
-    header('Location: applications.php?updated=1');
+    header('Location: adm_applications.php?updated=1');
     exit;
 }
 
@@ -56,7 +56,7 @@ ob_start();
         <?= htmlspecialchars(strtoupper($app['enrec_status'])) ?>
       </span>
     </div>
-    <a href="applications.php" class="text-sm font-medium text-primary hover:underline shrink-0">
+    <a href="adm_applications.php" class="text-sm font-medium text-primary hover:underline shrink-0">
       ← Back to Applications
     </a>
   </div>

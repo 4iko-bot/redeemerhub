@@ -3,70 +3,6 @@ require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/navbar_side.php';
 require_once __DIR__ . '/../includes/db.php';
 
-// ===== SCHOLARSHIP DEFINITIONS =====
-$scholarships = [
-  [
-    'id' => 'trustees',
-    'title' => 'Board of Trustees (Discount)',
-    'tags' => ['Merit-based', '₱11,000 grant'],
-    'requirements' => ['Letter of Intent', 'Certificate of Good Moral Character'],
-    'deadline' => null,
-  ],
-  [
-    'id' => 'alumni',
-    'title' => 'HRSK Alumni (Discount)',
-    'tags' => ['Alumni Parents', '25% off'],
-    'requirements' => ['Letter of Intent', 'ID of Alumni Parents'],
-    'deadline' => 'May 15, 2027',
-  ],
-  [
-    'id' => 'academic',
-    'title' => 'Academic Awardee',
-    'tags' => ['Grades Focused', '25% off'],
-    'requirements' => ['Letter of Intent', 'Report Card of previous year'],
-    'deadline' => 'May 15, 2027',
-  ],
-  [
-    'id' => 'sibling',
-    'title' => 'Sibling Discount',
-    'tags' => ['HRSK Siblings', '10% off per Sibling'],
-    'requirements' => ['Letter of Intent', 'Birth Certificates of you and your siblings'],
-    'deadline' => 'May 15, 2027',
-  ],
-  [
-    'id' => 'esc',
-    'title' => 'Education Service Contracting (ESC) Voucher',
-    'tags' => ['Government Funded', '₱11,000 grant'],
-    'requirements' => ['ESC Application Form', 'Certificate of Eligibility'],
-    'deadline' => 'May 15, 2027',
-  ],
-];
-
-$scholarshipsById = [];
-foreach ($scholarships as $s) {
-    $scholarshipsById[$s['id']] = $s;
-}
-
-// ===== UPLOAD STORAGE =====
-// Same pattern as requirements.php: files are saved to disk and tracked in a
-// DB table, one row per (user, scholarship, requirement). This replaces the
-// old session + $_FILES['tmp_name'] approach, which never actually persisted
-// anything past the request (PHP deletes tmp_name once the script ends).
-//
-// Expected table (create if it doesn't exist yet):
-//
-// CREATE TABLE scholarship_documents (
-//   sdoc_id INT AUTO_INCREMENT PRIMARY KEY,
-//   sdoc_user_id INT NOT NULL,
-//   sdoc_scholarship_id VARCHAR(50) NOT NULL,
-//   sdoc_requirement_index INT NOT NULL,
-//   sdoc_requirement_label VARCHAR(255) NOT NULL,
-//   sdoc_status VARCHAR(20) NOT NULL DEFAULT 'uploaded',
-//   sdoc_file_path VARCHAR(255) NOT NULL,
-//   sdoc_uploaded_at DATETIME NOT NULL,
-//   UNIQUE KEY uniq_user_schol_req (sdoc_user_id, sdoc_scholarship_id, sdoc_requirement_index)
-// );
-
 $uploadDir = __DIR__ . '/../uploads/scholarships/';
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0755, true);
@@ -75,31 +11,31 @@ if (!is_dir($uploadDir)) {
 // ===== INLINE UPLOAD / REMOVE HANDLING (per requirement slot) =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
-    $scholarshipId = $_POST['scholarship_id'] ?? '';
+    $scholId = (int)($_POST['schol_id'] ?? 0);
+    $reqId = (int)($_POST['requirement_id'] ?? 0);
 
     if (in_array($action, ['upload_requirement', 'remove_requirement'], true)) {
-        if (!isset($scholarshipsById[$scholarshipId])) {
-            header('Location: scholarships.php?error=invalid_scholarship');
+        // Confirm the scholarship exists and is active
+        $scholStmt = $pdo->prepare('SELECT schol_id FROM scholarships WHERE schol_id = ? AND schol_status = ? LIMIT 1');
+        $scholStmt->execute([$scholId, 'active']);
+        if (!$scholStmt->fetch()) {
+            header('Location: scholarship.php?error=invalid_scholarship');
             exit;
         }
 
-        $requirements = $scholarshipsById[$scholarshipId]['requirements'];
-        $reqIndex = (int)($_POST['requirement_index'] ?? -1);
-
-        // Hard cap: a requirement index outside the scholarship's own
-        // requirement list is rejected outright. This is what keeps the
-        // number of uploads per scholarship pinned to its requirement count
-        // — there is simply no valid slot beyond count($requirements) - 1.
-        if ($reqIndex < 0 || $reqIndex >= count($requirements)) {
-            header("Location: scholarships.php?error=invalid_requirement&modal=$scholarshipId");
+        // Confirm the requirement actually belongs to this scholarship.
+        // This is the real cap: a requirement_id for a different scholarship,
+        // or one that doesn't exist, is rejected outright.
+        $reqStmt = $pdo->prepare('SELECT screq_id FROM scholar_requirements WHERE screq_id = ? AND screq_schol_id = ? LIMIT 1');
+        $reqStmt->execute([$reqId, $scholId]);
+        if (!$reqStmt->fetch()) {
+            header("Location: scholarship.php?error=invalid_requirement&modal=$scholId");
             exit;
         }
-
-        $requirementLabel = $requirements[$reqIndex];
 
         if ($action === 'upload_requirement') {
             if (!isset($_FILES['req_file']) || $_FILES['req_file']['error'] !== UPLOAD_ERR_OK) {
-                header("Location: scholarships.php?error=upload_failed&modal=$scholarshipId");
+                header("Location: scholarship.php?error=upload_failed&modal=$scholId");
                 exit;
             }
 
@@ -107,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // 5MB max
             if ($file['size'] > 5 * 1024 * 1024) {
-                header("Location: scholarships.php?error=too_large&modal=$scholarshipId");
+                header("Location: scholarship.php?error=too_large&modal=$scholId");
                 exit;
             }
 
@@ -115,138 +51,195 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $allowedExt = ['pdf', 'jpg', 'jpeg', 'png'];
             $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
             if (!in_array($ext, $allowedExt, true)) {
-                header("Location: scholarships.php?error=bad_type&modal=$scholarshipId");
+                header("Location: scholarship.php?error=bad_type&modal=$scholId");
                 exit;
             }
 
-            // Build a safe, unique filename: userId-scholarshipId-reqIndex-timestamp.ext
-            $safeName = $loggedInUserId . '-' . $scholarshipId . '-' . $reqIndex . '-' . time() . '.' . $ext;
+            // Get or create the application row for (user, scholarship)
+            $appStmt = $pdo->prepare('SELECT scholapp_id FROM scholarship_applications WHERE scholapp_user_id = ? AND scholapp_schol_id = ? LIMIT 1');
+            $appStmt->execute([$loggedInUserId, $scholId]);
+            $appRow = $appStmt->fetch();
+
+            if ($appRow) {
+                $applicationId = $appRow['scholapp_id'];
+            } else {
+                $insertApp = $pdo->prepare('INSERT INTO scholarship_applications (scholapp_user_id, scholapp_schol_id, scholapp_status, scholapp_applied_at) VALUES (?, ?, ?, NOW())');
+                $insertApp->execute([$loggedInUserId, $scholId, 'pending']);
+                $applicationId = $pdo->lastInsertId();
+            }
+
+            // Build a safe, unique filename: userId-scholId-reqId-timestamp.ext
+            $safeName = $loggedInUserId . '-' . $scholId . '-' . $reqId . '-' . time() . '.' . $ext;
             $destPath = $uploadDir . $safeName;
 
             if (!move_uploaded_file($file['tmp_name'], $destPath)) {
-                header("Location: scholarships.php?error=upload_failed&modal=$scholarshipId");
+                header("Location: scholarship.php?error=upload_failed&modal=$scholId");
                 exit;
             }
 
             $relativePath = '../uploads/scholarships/' . $safeName;
 
-            // Upsert: one row per (user, scholarship, requirement). Replacing
-            // a file deletes the old one from disk first.
-            $existing = $pdo->prepare('SELECT sdoc_id, sdoc_file_path FROM scholarship_documents WHERE sdoc_user_id = ? AND sdoc_scholarship_id = ? AND sdoc_requirement_index = ? LIMIT 1');
-            $existing->execute([$loggedInUserId, $scholarshipId, $reqIndex]);
-            $existingRow = $existing->fetch();
+            // Upsert: one row per (application, requirement). Replacing a
+            // file deletes the old one from disk first.
+            $existingFile = $pdo->prepare('SELECT scholappfile_id, scholappfile_path FROM scholarship_app_files WHERE scholappfile_app_id = ? AND scholappfile_req_id = ? LIMIT 1');
+            $existingFile->execute([$applicationId, $reqId]);
+            $existingFileRow = $existingFile->fetch();
 
-            if ($existingRow) {
-                if (!empty($existingRow['sdoc_file_path'])) {
-                    $oldFilePath = __DIR__ . '/../' . ltrim(str_replace('../', '', $existingRow['sdoc_file_path']), '/');
+            if ($existingFileRow) {
+                if (!empty($existingFileRow['scholappfile_path'])) {
+                    $oldFilePath = __DIR__ . '/../' . ltrim(str_replace('../', '', $existingFileRow['scholappfile_path']), '/');
                     if (is_file($oldFilePath)) {
                         @unlink($oldFilePath);
                     }
                 }
-                $update = $pdo->prepare('UPDATE scholarship_documents SET sdoc_status = ?, sdoc_file_path = ?, sdoc_requirement_label = ?, sdoc_uploaded_at = NOW() WHERE sdoc_id = ?');
-                $update->execute(['uploaded', $relativePath, $requirementLabel, $existingRow['sdoc_id']]);
+                $updateFile = $pdo->prepare('UPDATE scholarship_app_files SET scholappfile_path = ?, scholappfile_uploaded_at = NOW() WHERE scholappfile_id = ?');
+                $updateFile->execute([$relativePath, $existingFileRow['scholappfile_id']]);
             } else {
-                $insert = $pdo->prepare('INSERT INTO scholarship_documents (sdoc_user_id, sdoc_scholarship_id, sdoc_requirement_index, sdoc_requirement_label, sdoc_status, sdoc_file_path, sdoc_uploaded_at) VALUES (?, ?, ?, ?, ?, ?, NOW())');
-                $insert->execute([$loggedInUserId, $scholarshipId, $reqIndex, $requirementLabel, 'uploaded', $relativePath]);
+                $insertFile = $pdo->prepare('INSERT INTO scholarship_app_files (scholappfile_app_id, scholappfile_req_id, scholappfile_path, scholappfile_uploaded_at) VALUES (?, ?, ?, NOW())');
+                $insertFile->execute([$applicationId, $reqId, $relativePath]);
             }
 
-            header("Location: scholarships.php?uploaded=1&modal=$scholarshipId");
+            header("Location: scholarship.php?uploaded=1&modal=$scholId");
             exit;
         }
 
         if ($action === 'remove_requirement') {
-            $existing = $pdo->prepare('SELECT sdoc_id, sdoc_file_path FROM scholarship_documents WHERE sdoc_user_id = ? AND sdoc_scholarship_id = ? AND sdoc_requirement_index = ? LIMIT 1');
-            $existing->execute([$loggedInUserId, $scholarshipId, $reqIndex]);
-            $existingRow = $existing->fetch();
+            $appStmt = $pdo->prepare('SELECT scholapp_id FROM scholarship_applications WHERE scholapp_user_id = ? AND scholapp_schol_id = ? LIMIT 1');
+            $appStmt->execute([$loggedInUserId, $scholId]);
+            $appRow = $appStmt->fetch();
 
-            if ($existingRow) {
-                if (!empty($existingRow['sdoc_file_path'])) {
-                    $oldFilePath = __DIR__ . '/../' . ltrim(str_replace('../', '', $existingRow['sdoc_file_path']), '/');
-                    if (is_file($oldFilePath)) {
-                        @unlink($oldFilePath);
+            if ($appRow) {
+                $applicationId = $appRow['scholapp_id'];
+
+                $existingFile = $pdo->prepare('SELECT scholappfile_id, scholappfile_path FROM scholarship_app_files WHERE scholappfile_app_id = ? AND scholappfile_req_id = ? LIMIT 1');
+                $existingFile->execute([$applicationId, $reqId]);
+                $existingFileRow = $existingFile->fetch();
+
+                if ($existingFileRow) {
+                    if (!empty($existingFileRow['scholappfile_path'])) {
+                        $oldFilePath = __DIR__ . '/../' . ltrim(str_replace('../', '', $existingFileRow['scholappfile_path']), '/');
+                        if (is_file($oldFilePath)) {
+                            @unlink($oldFilePath);
+                        }
                     }
+                    $deleteFile = $pdo->prepare('DELETE FROM scholarship_app_files WHERE scholappfile_id = ?');
+                    $deleteFile->execute([$existingFileRow['scholappfile_id']]);
                 }
-                $delete = $pdo->prepare('DELETE FROM scholarship_documents WHERE sdoc_id = ?');
-                $delete->execute([$existingRow['sdoc_id']]);
+
+                // If no files remain on this application, drop the
+                // application row too so the scholarship reverts to
+                // "not applied" rather than lingering as an empty shell.
+                $remaining = $pdo->prepare('SELECT COUNT(*) AS cnt FROM scholarship_app_files WHERE scholappfile_app_id = ?');
+                $remaining->execute([$applicationId]);
+                if ((int)$remaining->fetch()['cnt'] === 0) {
+                    $deleteApp = $pdo->prepare('DELETE FROM scholarship_applications WHERE scholapp_id = ?');
+                    $deleteApp->execute([$applicationId]);
+                }
             }
 
-            header("Location: scholarships.php?removed=1&modal=$scholarshipId");
+            header("Location: scholarship.php?removed=1&modal=$scholId");
             exit;
         }
     }
 
-    header('Location: scholarships.php');
+    header('Location: scholarship.php');
     exit;
 }
 
-// ===== PULL THIS USER'S UPLOADED REQUIREMENT DOCS =====
-$docsStmt = $pdo->prepare('SELECT sdoc_scholarship_id, sdoc_requirement_index, sdoc_status, sdoc_file_path, sdoc_uploaded_at FROM scholarship_documents WHERE sdoc_user_id = ?');
-$docsStmt->execute([$loggedInUserId]);
+// ===== LOAD ACTIVE SCHOLARSHIPS + THEIR REQUIREMENTS =====
+$scholStmt = $pdo->query("SELECT schol_id, schol_slug, schol_title, schol_tags, schol_deadline FROM scholarships WHERE schol_status = 'active' ORDER BY schol_id");
+$scholarships = $scholStmt->fetchAll();
 
-// [scholarshipId][requirementIndex] => row
-$uploadedByScholarship = [];
-foreach ($docsStmt->fetchAll() as $row) {
-    $uploadedByScholarship[$row['sdoc_scholarship_id']][(int)$row['sdoc_requirement_index']] = $row;
+$reqStmt = $pdo->query('SELECT screq_id, screq_schol_id, screq_label, screq_order FROM scholar_requirements ORDER BY screq_schol_id, screq_order');
+$requirementsBySchol = [];
+foreach ($reqStmt->fetchAll() as $row) {
+    $requirementsBySchol[(int)$row['screq_schol_id']][] = $row;
 }
 
-// Build an "applied" summary per scholarship: how many of its requirement
-// slots are filled (never more than count($requirements), since that's the
-// only range of indexes the upload handler above will accept).
+foreach ($scholarships as &$s) {
+    $s['schol_id'] = (int)$s['schol_id'];
+    $s['tags'] = $s['schol_tags'] ? explode(',', $s['schol_tags']) : [];
+    $s['requirements'] = $requirementsBySchol[$s['schol_id']] ?? [];
+}
+unset($s);
+
+$scholarshipsById = [];
+foreach ($scholarships as $s) {
+    $scholarshipsById[$s['schol_id']] = $s;
+}
+
+// ===== THIS USER'S APPLICATIONS + UPLOADED FILES =====
+$appStmt = $pdo->prepare('SELECT scholapp_id, scholapp_schol_id, scholapp_status, scholapp_applied_at FROM scholarship_applications WHERE scholapp_user_id = ?');
+$appStmt->execute([$loggedInUserId]);
+$applicationsBySchol = [];
+foreach ($appStmt->fetchAll() as $row) {
+    $applicationsBySchol[(int)$row['scholapp_schol_id']] = $row;
+}
+
+$fileStmt = $pdo->prepare('
+    SELECT f.scholappfile_app_id, f.scholappfile_req_id, f.scholappfile_path, f.scholappfile_uploaded_at
+    FROM scholarship_app_files f
+    INNER JOIN scholarship_applications a ON a.scholapp_id = f.scholappfile_app_id
+    WHERE a.scholapp_user_id = ?
+');
+$fileStmt->execute([$loggedInUserId]);
+$filesByApp = [];
+foreach ($fileStmt->fetchAll() as $row) {
+    $filesByApp[(int)$row['scholappfile_app_id']][(int)$row['scholappfile_req_id']] = $row;
+}
+
+// Build an "applied" summary per scholarship
 $appliedMap = [];
 foreach ($scholarships as $s) {
-    $uploadedReqs = $uploadedByScholarship[$s['id']] ?? [];
-    $uploadedCount = count($uploadedReqs);
-
-    if ($uploadedCount > 0) {
-        $totalCount = count($s['requirements']);
-        $isComplete = $uploadedCount >= $totalCount;
-
-        $earliestTs = null;
-        foreach ($uploadedReqs as $r) {
-            $ts = strtotime($r['sdoc_uploaded_at']);
-            if ($earliestTs === null || $ts < $earliestTs) {
-                $earliestTs = $ts;
-            }
-        }
-
-        $appliedMap[$s['id']] = [
-            'status' => $isComplete ? 'pending' : 'incomplete',
-            'applied' => $earliestTs ? date('F j, Y', $earliestTs) : '',
-            'uploadedCount' => $uploadedCount,
-            'totalCount' => $totalCount,
-        ];
+    $appRow = $applicationsBySchol[$s['schol_id']] ?? null;
+    if (!$appRow) {
+        continue;
     }
+
+    $uploadedReqs = $filesByApp[(int)$appRow['scholapp_id']] ?? [];
+    $uploadedCount = count($uploadedReqs);
+    $totalCount = count($s['requirements']);
+    $isComplete = $uploadedCount >= $totalCount && $totalCount > 0;
+
+    $appliedMap[$s['schol_id']] = [
+        'applicationId' => (int)$appRow['scholapp_id'],
+        'dbStatus' => $appRow['scholapp_status'],
+        'isComplete' => $isComplete,
+        'applied' => $appRow['scholapp_applied_at'] ? date('F j, Y', strtotime($appRow['scholapp_applied_at'])) : '',
+        'uploadedCount' => $uploadedCount,
+        'totalCount' => $totalCount,
+    ];
 }
 
-// Which scholarship's modal should be open (set after redirects, or when the
-// user clicks "Apply now" / "View / Manage")
-$modalScholarshipId = $_GET['modal'] ?? null;
-$modalScholarship = ($modalScholarshipId && isset($scholarshipsById[$modalScholarshipId]))
-    ? $scholarshipsById[$modalScholarshipId]
-    : null;
-$modalUploadedReqs = $modalScholarship ? ($uploadedByScholarship[$modalScholarship['id']] ?? []) : [];
+// Which scholarship's modal should be open
+$modalScholId = isset($_GET['modal']) ? (int)$_GET['modal'] : null;
+$modalScholarship = ($modalScholId && isset($scholarshipsById[$modalScholId])) ? $scholarshipsById[$modalScholId] : null;
+$modalApplicationId = $modalScholarship ? ($appliedMap[$modalScholarship['schol_id']]['applicationId'] ?? null) : null;
+$modalUploadedReqs = $modalApplicationId ? ($filesByApp[$modalApplicationId] ?? []) : [];
 
 // Sort scholarships: applied (or in-progress) ones first
 usort($scholarships, function ($a, $b) use ($appliedMap) {
-    $aApplied = isset($appliedMap[$a['id']]) ? 0 : 1;
-    $bApplied = isset($appliedMap[$b['id']]) ? 0 : 1;
+    $aApplied = isset($appliedMap[$a['schol_id']]) ? 0 : 1;
+    $bApplied = isset($appliedMap[$b['schol_id']]) ? 0 : 1;
     return $aApplied - $bApplied;
 });
 
-function getScholarshipStatusBadgeClasses(string $status): string {
-    return match ($status) {
-        'pending' => 'bg-status-amber-bg text-status-amber-text',
-        'incomplete' => 'bg-blue-50 text-primary',
-        default => 'bg-status-red-bg text-status-red-text',
+function getScholarshipStatusBadgeClasses(array $applied): string {
+    if (!$applied['isComplete']) {
+        return 'bg-blue-50 text-primary';
+    }
+    return match ($applied['dbStatus']) {
+        'approved' => 'bg-status-green-bg text-status-green-text',
+        'rejected' => 'bg-status-red-bg text-status-red-text',
+        default => 'bg-status-amber-bg text-status-amber-text',
     };
 }
 
-function getScholarshipStatusLabel(string $status): string {
-    return match ($status) {
-        'pending' => 'PENDING',
-        'incomplete' => 'IN PROGRESS',
-        default => 'REQUIRED',
-    };
+function getScholarshipStatusLabel(array $applied): string {
+    if (!$applied['isComplete']) {
+        return 'IN PROGRESS';
+    }
+    return strtoupper($applied['dbStatus']);
 }
 
 ob_start();
@@ -266,7 +259,7 @@ ob_start();
       <?php
         $errorMessages = [
           'invalid_scholarship' => 'That scholarship is not recognized.',
-          'invalid_requirement' => 'That requirement slot is not valid for this scholarship.',
+          'invalid_requirement' => 'That requirement is not valid for this scholarship.',
           'upload_failed' => 'Upload failed. Please try again.',
           'too_large' => 'File is too large. Maximum size is 5MB.',
           'bad_type' => 'Invalid file type. Only PDF, JPG, and PNG are accepted.',
@@ -286,7 +279,7 @@ ob_start();
     <div class="space-y-4">
       <?php foreach ($scholarships as $s): ?>
         <?php
-        $applied = $appliedMap[$s['id']] ?? null;
+        $applied = $appliedMap[$s['schol_id']] ?? null;
         $borderClass = $applied ? 'border-primary/30' : 'border-gray-200';
         ?>
         <div class="rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap border bg-white <?= $borderClass ?>">
@@ -301,12 +294,12 @@ ob_start();
             </div>
 
             <div class="min-w-0">
-              <p class="font-semibold text-gray-900"><?= htmlspecialchars($s['title']) ?></p>
+              <p class="font-semibold text-gray-900"><?= htmlspecialchars($s['schol_title']) ?></p>
 
               <div class="flex flex-wrap gap-2 mt-1.5 mb-2">
                 <?php foreach ($s['tags'] as $tag): ?>
                   <span class="text-xs font-medium px-2 py-0.5 rounded-md bg-gray-100 text-gray-600">
-                    <?= htmlspecialchars($tag) ?>
+                    <?= htmlspecialchars(trim($tag)) ?>
                   </span>
                 <?php endforeach; ?>
               </div>
@@ -322,11 +315,11 @@ ob_start();
               <?php else: ?>
                 <p class="text-xs text-gray-500">
                   <span class="font-medium text-gray-700">Requirements:</span>
-                  <?= htmlspecialchars(implode(' · ', $s['requirements'])) ?>
+                  <?= htmlspecialchars(implode(' · ', array_column($s['requirements'], 'screq_label'))) ?>
                 </p>
-                <?php if ($s['deadline']): ?>
+                <?php if ($s['schol_deadline']): ?>
                   <p class="text-xs font-medium text-status-amber-text mt-0.5">
-                    Application deadline: <?= htmlspecialchars($s['deadline']) ?>
+                    Application deadline: <?= htmlspecialchars($s['schol_deadline']) ?>
                   </p>
                 <?php endif; ?>
               <?php endif; ?>
@@ -335,15 +328,15 @@ ob_start();
 
           <?php if ($applied): ?>
             <div class="flex items-center gap-2 shrink-0">
-              <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= getScholarshipStatusBadgeClasses($applied['status']) ?>">
-                <?= htmlspecialchars(getScholarshipStatusLabel($applied['status'])) ?>
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= getScholarshipStatusBadgeClasses($applied) ?>">
+                <?= htmlspecialchars(getScholarshipStatusLabel($applied)) ?>
               </span>
-              <a href="?modal=<?= urlencode($s['id']) ?>" class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">
-                <?= $applied['status'] === 'incomplete' ? 'Continue' : 'View / Manage' ?>
+              <a href="?modal=<?= $s['schol_id'] ?>" class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">
+                <?= !$applied['isComplete'] ? 'Continue' : 'View / Manage' ?>
               </a>
             </div>
           <?php else: ?>
-            <a href="?modal=<?= urlencode($s['id']) ?>" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">
+            <a href="?modal=<?= $s['schol_id'] ?>" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">
               Apply now
             </a>
           <?php endif; ?>
@@ -358,35 +351,33 @@ ob_start();
 <div class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
   <div class="bg-white rounded-xl w-full max-w-md p-6">
     <div class="flex items-start justify-between mb-1">
-      <h3 class="text-lg font-bold text-gray-900">Apply for <?= htmlspecialchars($modalScholarship['title']) ?></h3>
-      <a href="scholarships.php" class="text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Close">×</a>
+      <h3 class="text-lg font-bold text-gray-900">Apply for <?= htmlspecialchars($modalScholarship['schol_title']) ?></h3>
+      <a href="scholarship.php" class="text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Close">×</a>
     </div>
     <p class="text-sm text-gray-500 mb-4">
       Upload one file for each requirement below. Accepted formats: PDF, JPG, PNG (max 5MB each).
     </p>
 
-    <?php if ($modalScholarship['deadline']): ?>
+    <?php if ($modalScholarship['schol_deadline']): ?>
       <p class="text-xs font-medium text-status-amber-text mb-4">
-        Application deadline: <?= htmlspecialchars($modalScholarship['deadline']) ?>
+        Application deadline: <?= htmlspecialchars($modalScholarship['schol_deadline']) ?>
       </p>
     <?php endif; ?>
 
-    <!-- One upload slot per requirement — this caps uploads for this
-         scholarship at exactly count($modalScholarship['requirements']),
-         since there is no slot beyond that index for the server to accept. -->
     <div class="space-y-3 mb-5">
-      <?php foreach ($modalScholarship['requirements'] as $reqIndex => $reqLabel): ?>
+      <?php foreach ($modalScholarship['requirements'] as $req): ?>
         <?php
-          $reqRow = $modalUploadedReqs[$reqIndex] ?? null;
-          $isUploaded = $reqRow && $reqRow['sdoc_status'] === 'uploaded';
-          $slotInputId = 'req-file-' . htmlspecialchars($modalScholarship['id']) . '-' . $reqIndex;
+          $reqId = (int)$req['screq_id'];
+          $reqRow = $modalUploadedReqs[$reqId] ?? null;
+          $isUploaded = $reqRow !== null;
+          $slotInputId = 'req-file-' . $modalScholarship['schol_id'] . '-' . $reqId;
         ?>
         <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
           <div class="flex items-center justify-between gap-3 flex-wrap">
             <div class="min-w-0">
-              <p class="text-sm font-medium text-gray-800"><?= htmlspecialchars($reqLabel) ?></p>
+              <p class="text-sm font-medium text-gray-800"><?= htmlspecialchars($req['screq_label']) ?></p>
               <?php if ($isUploaded): ?>
-                <p class="text-xs text-gray-500 truncate"><?= htmlspecialchars(basename($reqRow['sdoc_file_path'])) ?></p>
+                <p class="text-xs text-gray-500 truncate"><?= htmlspecialchars(basename($reqRow['scholappfile_path'])) ?></p>
               <?php endif; ?>
             </div>
 
@@ -397,25 +388,25 @@ ob_start();
 
           <div class="flex items-center gap-3 mt-3">
             <?php if ($isUploaded): ?>
-              <a href="<?= htmlspecialchars($reqRow['sdoc_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">View</a>
-              <form method="post" action="scholarships.php" enctype="multipart/form-data" class="inline-flex">
+              <a href="<?= htmlspecialchars($reqRow['scholappfile_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">View</a>
+              <form method="post" action="scholarship.php" enctype="multipart/form-data" class="inline-flex">
                 <input type="hidden" name="action" value="upload_requirement">
-                <input type="hidden" name="scholarship_id" value="<?= htmlspecialchars($modalScholarship['id']) ?>">
-                <input type="hidden" name="requirement_index" value="<?= $reqIndex ?>">
+                <input type="hidden" name="schol_id" value="<?= $modalScholarship['schol_id'] ?>">
+                <input type="hidden" name="requirement_id" value="<?= $reqId ?>">
                 <input type="file" name="req_file" id="<?= $slotInputId ?>" accept=".pdf,.jpg,.jpeg,.png" class="hidden" onchange="this.form.submit()">
                 <label for="<?= $slotInputId ?>" class="cursor-pointer border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Replace</label>
               </form>
-              <form method="post" action="scholarships.php" class="inline-flex">
+              <form method="post" action="scholarship.php" class="inline-flex">
                 <input type="hidden" name="action" value="remove_requirement">
-                <input type="hidden" name="scholarship_id" value="<?= htmlspecialchars($modalScholarship['id']) ?>">
-                <input type="hidden" name="requirement_index" value="<?= $reqIndex ?>">
+                <input type="hidden" name="schol_id" value="<?= $modalScholarship['schol_id'] ?>">
+                <input type="hidden" name="requirement_id" value="<?= $reqId ?>">
                 <button type="submit" class="text-status-red-text hover:bg-status-red-bg font-medium text-xs px-2.5 py-1.5 rounded-lg transition-colors">Remove</button>
               </form>
             <?php else: ?>
-              <form method="post" action="scholarships.php" enctype="multipart/form-data" class="inline-flex">
+              <form method="post" action="scholarship.php" enctype="multipart/form-data" class="inline-flex">
                 <input type="hidden" name="action" value="upload_requirement">
-                <input type="hidden" name="scholarship_id" value="<?= htmlspecialchars($modalScholarship['id']) ?>">
-                <input type="hidden" name="requirement_index" value="<?= $reqIndex ?>">
+                <input type="hidden" name="schol_id" value="<?= $modalScholarship['schol_id'] ?>">
+                <input type="hidden" name="requirement_id" value="<?= $reqId ?>">
                 <input type="file" name="req_file" id="<?= $slotInputId ?>" accept=".pdf,.jpg,.jpeg,.png" class="hidden" onchange="this.form.submit()">
                 <label for="<?= $slotInputId ?>" class="cursor-pointer bg-forest hover:bg-forest-hover text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Upload</label>
               </form>
@@ -425,7 +416,7 @@ ob_start();
       <?php endforeach; ?>
     </div>
 
-    <a href="scholarships.php" class="block w-full text-center border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium py-2.5 rounded-lg transition-colors">
+    <a href="scholarship.php" class="block w-full text-center border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium py-2.5 rounded-lg transition-colors">
       Done
     </a>
   </div>

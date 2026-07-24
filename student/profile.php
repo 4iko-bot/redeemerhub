@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/navbar_side.php';
+require_once __DIR__ . '/../includes/stud_sidebar.php';
 
 // Student profile data
 $studentProfileData = [

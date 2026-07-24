@@ -3,8 +3,21 @@
 session_start();
 require_once __DIR__ . '/includes/db.php';
 
+function role_redirect_path(string $role): string {
+    switch ($role) {
+        case 'admissions':
+            return 'staff/applications.php';
+        case 'treasury':
+            return 'staff/payment_verification.php';
+        case 'registrar':
+            return 'staff/enrolled_students.php';
+        default:
+            return 'student/enrollment.php';
+    }
+}
+
 if (!empty($_SESSION['user_id'])) {
-    header('Location: student/enrollment.php');
+    header('Location: ' . role_redirect_path($_SESSION['user_role']));
     exit;
 }
 
@@ -24,15 +37,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($user && password_verify($password, $user['user_password'])) {
             session_regenerate_id(true);
-            $_SESSION['user_id']   = $user['user_id'];
-            $_SESSION['user_role'] = $user['user_role'];
-            $_SESSION['user_name'] = $user['user_first_name'];
+            $_SESSION['user_id']        = $user['user_id'];
+            $_SESSION['user_role']      = $user['user_role'];
+            $_SESSION['user_name']      = $user['user_first_name'];
             $_SESSION['user_last_name'] = $user['user_last_name'];
 
-            header('Location: student/enrollment.php');
+            header('Location: ' . role_redirect_path($user['user_role']));
             exit;
         } else {
-            $errors[] = 'Incorrect email or password.';
+            $errors[] = 'Invalid email or password.';
         }
     }
 }
@@ -130,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <!-- ===== FORGOT PASSWORD LINK ===== -->
         <div class="text-right">
-          <a href="forgot_pw.php" class="text-sm text-primary hover:underline">
+          <a href="forgot_password.php" class="text-sm text-primary hover:underline">
             Forgot Password?
           </a>
         </div>

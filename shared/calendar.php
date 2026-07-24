@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/stud_sidebar.php';
+require_once __DIR__ . '/../includes/sidebar.php';
 
 // Calendar events data
 $events = [
@@ -232,7 +232,7 @@ if ($selectedEvent) {
 }
 
 
-render_app_shell([
+render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'Academic Calendar — enrollero',
     'sectionLabel' => 'Student',

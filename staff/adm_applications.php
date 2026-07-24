@@ -1,7 +1,8 @@
 <?php
 $allowedRoles = ['admissions'];
-require_once __DIR__ . '/../includes/staff_auth_check.php';
-require_once dirname(__DIR__) . '/includes/staff_sidebar.php';
+require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
 // ===== HANDLE APPROVE/REJECT ACTIONS =====
@@ -183,7 +184,7 @@ ob_start();
 <?php
 $pageContent = ob_get_clean();
 
-render_staff_shell([
+render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'Applications Review — enrollero',
     'userName' => $loggedInUserName,

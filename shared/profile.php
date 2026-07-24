@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/stud_sidebar.php';
+require_once __DIR__ . '/../includes/sidebar.php';
 
 // Student profile data
 $studentProfileData = [
@@ -108,7 +108,7 @@ ob_start();
 <?php
 $pageContent = ob_get_clean();
 
-render_app_shell([
+render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'My Profile — enrollero',
     'sectionLabel' => 'Student',

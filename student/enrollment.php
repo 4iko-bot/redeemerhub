@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/enroll_tracker.php';
 
 $steps = [
   ['label' => 'Registration Form'],
@@ -165,12 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $saved = isset($_GET['saved']);
-
-// Re-check current status AFTER any save (or on a plain page load)
-$existingStmt = $pdo->prepare('SELECT enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
-$existingStmt->execute([$loggedInUserId]);
-$statusRow = $existingStmt->fetch();
-$currentStep = ($statusRow && $statusRow['enrec_status'] === 'submitted') ? 1 : 0;
+$currentStep = get_enrollment_current_step($pdo, $loggedInUserId);
 
 $age = calculateAge($formData['birthDate']);
 $isSeniorHigh = in_array($formData['gradeLevel'], $shsGrades, true);

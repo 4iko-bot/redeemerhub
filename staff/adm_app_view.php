@@ -91,7 +91,7 @@ ob_start();
           <div class="border border-gray-200 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
             <span class="text-sm font-medium text-gray-700"><?= htmlspecialchars(ucwords(str_replace('-', ' ', $doc['doc_type']))) ?></span>
             <?php if ($doc['doc_status'] === 'uploaded' && $doc['doc_file_path']): ?>
-              <a href="../<?= htmlspecialchars($doc['doc_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+              <a href="<?= htmlspecialchars($doc['doc_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                 View
               </a>
             <?php else: ?>

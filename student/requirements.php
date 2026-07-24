@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/enroll_tracker.php';
 
 // ===== DOCUMENT DEFINITIONS =====
 // Previously lived in a separate documents_config.php file that was removed.
@@ -39,6 +40,25 @@ $docConfig = [
     ],
 ];
 
+// If a document changes after the application was already approved,
+// Admissions needs to see it again — pull the record back into their
+// review queue instead of silently leaving it "approved" with unreviewed
+// files behind it.
+function revertApprovalIfNeeded(PDO $pdo, int $userId): void {
+    $stmt = $pdo->prepare('SELECT enrec_id, enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
+    $stmt->execute([$userId]);
+    $enrec = $stmt->fetch();
+
+    if ($enrec && $enrec['enrec_status'] === 'approved') {
+        $revert = $pdo->prepare(
+            'UPDATE enrollment_records
+             SET enrec_status = "submitted", enrec_reviewed_by = NULL, enrec_reviewed_at = NULL
+             WHERE enrec_id = ?'
+        );
+        $revert->execute([$enrec['enrec_id']]);
+    }
+}
+
 $steps = [
   ['label' => 'Registration Form'],
   ['label' => 'Document submission'],
@@ -46,7 +66,7 @@ $steps = [
   ['label' => 'Payment'],
   ['label' => 'Confirmation'],
 ];
-
+;
 // ===== INLINE UPLOAD / REMOVE HANDLING =====
 // Previously lived in upload_document.php and remove_document.php, which
 // were removed. Both actions now post back to this same page and redirect
@@ -121,6 +141,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $insert->execute([$loggedInUserId, $docType, 'uploaded', $relativePath]);
         }
 
+        revertApprovalIfNeeded($pdo, $loggedInUserId);
+
         header('Location: requirements.php?uploaded=1');
         exit;
     }
@@ -152,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $existingStmt = $pdo->prepare('SELECT enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
 $existingStmt->execute([$loggedInUserId]);
 $statusRow = $existingStmt->fetch();
-$registrationComplete = $statusRow && $statusRow['enrec_status'] === 'submitted';
+$registrationComplete = $statusRow && in_array($statusRow['enrec_status'], ['submitted', 'approved'], true);
 
 // ===== PULL THIS USER'S UPLOADED DOCS AND MERGE INTO CONFIG =====
 $docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM documents WHERE doc_user_id = ?');
@@ -174,11 +196,7 @@ foreach ($docConfig as $id => $config) {
     }
 }
 
-// Enrollment step tracker: 0 = nothing, 1 = reg form done, 2 = all required docs uploaded
-$currentStep = 0;
-if ($registrationComplete) {
-    $currentStep = $allRequiredUploaded ? 2 : 1;
-}
+$currentStep = get_enrollment_current_step($pdo, $loggedInUserId);
 
 $docs = [];
 foreach ($docConfig as $id => $config) {

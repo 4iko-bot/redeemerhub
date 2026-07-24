@@ -273,7 +273,7 @@ ob_start();
 
     <div class="space-y-4">
       <?php foreach ($docs as $doc): ?>
-        <div class="bg-gray-50 border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4 flex-wrap">
+        <div class="bg-white border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4 flex-wrap">
           <div class="flex items-center gap-4 min-w-0">
             <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-primary">

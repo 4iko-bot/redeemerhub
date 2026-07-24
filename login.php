@@ -6,7 +6,7 @@ require_once __DIR__ . '/includes/db.php';
 function role_redirect_path(string $role): string {
     switch ($role) {
         case 'admissions':
-            return 'staff/applications.php';
+            return 'staff/adm_applications.php';
         case 'treasury':
             return 'staff/payment_verification.php';
         case 'registrar':

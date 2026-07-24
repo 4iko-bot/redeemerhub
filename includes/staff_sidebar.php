@@ -1,6 +1,5 @@
 <?php
-// includes/staff_navbar.php — shared sidebar for all staff roles.
-
+// includes/staff_sidebar.php — shared sidebar for all staff roles.
 function render_staff_shell(array $options): void {
     $pageContent = $options['pageContent'] ?? '';
     $pageTitle   = $options['pageTitle'] ?? 'Staff Portal';
@@ -14,7 +13,7 @@ function render_staff_shell(array $options): void {
         [
             'section' => 'REVIEW',
             'links' => [
-                ['href' => 'applications.php', 'label' => 'Applications Review', 'roles' => ['admissions'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['href' => 'adm_applications.php', 'label' => 'Applications Review', 'roles' => ['admissions'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['href' => 'payment_verification.php', 'label' => 'Payment Verification', 'roles' => ['treasury'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['href' => 'enrolled_students.php', 'label' => 'Enrolled Students', 'roles' => ['registrar'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><circle cx="9" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
             ],
@@ -70,7 +69,7 @@ function render_staff_shell(array $options): void {
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title><?= htmlspecialchars($pageTitle) ?></title>
-      <?php require __DIR__ . '/css_assets.php'; ?>
+    <?php require __DIR__ . '/css_assets.php'; ?>
     </head>
     <body class="min-h-screen bg-page text-slate-800">
     <div class="min-h-screen flex bg-page">

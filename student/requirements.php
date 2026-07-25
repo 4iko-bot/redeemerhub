@@ -68,11 +68,6 @@ $steps = [
 ];
 ;
 // ===== INLINE UPLOAD / REMOVE HANDLING =====
-// Previously lived in upload_document.php and remove_document.php, which
-// were removed. Both actions now post back to this same page and redirect
-// with a query flag (?uploaded=1, ?removed=1, ?error=...) so the page can
-// show the right banner after reloading.
-
 $uploadDir = __DIR__ . '/../uploads/documents/';
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0755, true);
@@ -162,6 +157,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $delete = $pdo->prepare('DELETE FROM documents WHERE doc_id = ?');
             $delete->execute([$existingRow['doc_id']]);
         }
+
+        revertApprovalIfNeeded($pdo, $loggedInUserId);
 
         header('Location: requirements.php?removed=1');
         exit;

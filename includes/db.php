@@ -1,5 +1,5 @@
 <?php
-// includes/db.php — PDO database connection, used by login.php, signup.php,
+// includes/db.php — database connection setup
 
 $host     = "localhost";
 $dbName   = "enrollero_db";

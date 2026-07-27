@@ -1,11 +1,6 @@
 <?php
-// includes/enrollment_progress.php
-// ONE shared source of truth for "what step is this student really on."
-// Used by enrollment.php, requirements.php, payments.php, etc. so the
-// tracker always agrees no matter which page you're viewing.
-//
-// Required document types — keep this in sync with $docConfig's
-// 'required' entries in student/requirements.php.
+// includes/enrollment_progress.php - used in student pages
+
 const ENROLLMENT_REQUIRED_DOC_TYPES = ['birth-cert', 'report-card', 'good-moral', 'esc-form', 'form-137'];
 
 function get_enrollment_current_step(PDO $pdo, int $userId): int {
@@ -18,7 +13,7 @@ function get_enrollment_current_step(PDO $pdo, int $userId): int {
         return 0; // Registration Form
     }
 
-    // Check whether every REQUIRED document has actually been uploaded.
+    // Check if every REQUIRED document has actually been uploaded.
     $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM documents WHERE doc_user_id = ?');
     $docStmt->execute([$userId]);
     $uploaded = [];

@@ -1,3 +1,5 @@
+<!-- all css = theme, color, font, etc. -->
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 

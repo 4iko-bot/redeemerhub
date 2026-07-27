@@ -1,3 +1,5 @@
+<!-- includes/acc_leftpanel.php — left panel for account pages (login, signup, etc.) -->
+
 <div class="hidden md:flex flex-col items-center justify-center bg-gradient-to-b from-[#2E6BB0] to-[#0d3a75] px-10 text-center py-12">
   <div class="w-56 h-56 rounded-full bg-white/10 flex items-center justify-center mb-6 overflow-hidden">
     <img

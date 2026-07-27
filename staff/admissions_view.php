@@ -23,15 +23,28 @@ if (!$app) {
 
 // ===== HANDLE APPROVE/REJECT FROM THIS PAGE TOO =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    $newStatus = $_POST['action'] === 'approve' ? 'approved' : 'rejected';
-    $stmt = $pdo->prepare(
-        'UPDATE enrollment_records
-         SET enrec_status = ?, enrec_reviewed_by = ?, enrec_reviewed_at = NOW()
-         WHERE enrec_id = ?'
-    );
-    $stmt->execute([$newStatus, $loggedInUserId, $enrecId]);
-    header('Location: admissions.php?updated=1');
-    exit;
+    $action = $_POST['action'];
+
+    // Server-side enforcement: even if someone bypassed the disabled
+    // button via devtools, an approve action REQUIRES the confirmation
+    // checkbox to have actually been submitted. Reject doesn't require it,
+    // since rejecting doesn't claim the documents were verified.
+    if ($action === 'approve' && empty($_POST['confirmed_review'])) {
+        header('Location: admissions_view.php?id=' . $enrecId . '&error=must_confirm');
+        exit;
+    }
+
+    if (in_array($action, ['approve', 'reject'], true)) {
+        $newStatus = $action === 'approve' ? 'approved' : 'rejected';
+        $stmt = $pdo->prepare(
+            'UPDATE enrollment_records
+             SET enrec_status = ?, enrec_reviewed_by = ?, enrec_reviewed_at = NOW()
+             WHERE enrec_id = ?'
+        );
+        $stmt->execute([$newStatus, $loggedInUserId, $enrecId]);
+        header('Location: admissions.php?updated=1');
+        exit;
+    }
 }
 
 // ===== THIS STUDENT'S UPLOADED DOCUMENTS =====
@@ -47,20 +60,29 @@ $statusStyles = [
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-4xl w-full mx-auto">
-  <div class="flex items-start justify-between gap-4 flex-wrap mb-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900 mb-1">
-        <?= htmlspecialchars($app['enrec_first_name'] . ' ' . $app['enrec_last_name']) ?>
-      </h1>
-      <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrec_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-        <?= htmlspecialchars(strtoupper($app['enrec_status'])) ?>
-      </span>
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <!-- ===== HEADER CARD ===== -->
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
+    <div class="flex items-start justify-between gap-4 flex-wrap">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900 mb-1">
+          <?= htmlspecialchars($app['enrec_first_name'] . ' ' . $app['enrec_last_name']) ?>
+        </h1>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrec_status']] ?? 'bg-gray-100 text-gray-600' ?>">
+          <?= htmlspecialchars(strtoupper($app['enrec_status'])) ?>
+        </span>
+      </div>
+      <a href="admissions.php" class="text-sm font-medium text-primary hover:underline shrink-0">
+        ← Back to Applications
+      </a>
     </div>
-    <a href="admissions.php" class="text-sm font-medium text-primary hover:underline shrink-0">
-      ← Back to Applications
-    </a>
   </div>
+
+  <?php if (isset($_GET['error']) && $_GET['error'] === 'must_confirm'): ?>
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+      You must confirm that you've reviewed the submitted documents before approving.
+    </div>
+  <?php endif; ?>
 
   <!-- ===== STUDENT INFORMATION ===== -->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
@@ -91,7 +113,7 @@ ob_start();
           <div class="border border-gray-200 rounded-lg px-4 py-3 flex items-center justify-between gap-3">
             <span class="text-sm font-medium text-gray-700"><?= htmlspecialchars(ucwords(str_replace('-', ' ', $doc['doc_type']))) ?></span>
             <?php if ($doc['doc_status'] === 'uploaded' && $doc['doc_file_path']): ?>
-              <a href="<?= htmlspecialchars($doc['doc_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+              <a href="<?= htmlspecialchars($doc['doc_file_path']) ?>" target="_blank" class="doc-view-link border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                 View
               </a>
             <?php else: ?>
@@ -105,16 +127,71 @@ ob_start();
 
   <!-- ===== APPROVE/REJECT ACTIONS ===== -->
   <?php if ($app['enrec_status'] === 'submitted'): ?>
-    <div class="flex gap-3">
-      <form method="POST"><input type="hidden" name="action" value="approve">
-        <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium px-6 py-2.5 rounded-lg transition-colors">Approve Application</button>
-      </form>
-      <form method="POST"><input type="hidden" name="action" value="reject">
-        <button type="submit" class="border border-status-red-text text-status-red-text hover:bg-status-red-bg font-medium px-6 py-2.5 rounded-lg transition-colors">Reject Application</button>
-      </form>
+    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+      <label class="flex items-start gap-3 mb-5 cursor-pointer">
+        <input type="checkbox" id="confirm-review" class="mt-1 w-4 h-4 rounded accent-primary">
+        <span class="text-sm text-gray-700">
+          I have opened and reviewed all submitted documents above, and confirm this application is ready for a decision.
+        </span>
+      </label>
+
+      <div class="flex gap-3">
+        <form method="POST" id="approveForm">
+          <input type="hidden" name="action" value="approve">
+          <input type="hidden" name="confirmed_review" id="confirmed_review_input" value="">
+          <button type="submit" id="approveBtn" disabled
+            class="bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium px-6 py-2.5 rounded-lg transition-colors">
+            Approve Application
+          </button>
+        </form>
+        <form method="POST" id="rejectForm">
+          <input type="hidden" name="action" value="reject">
+          <button type="submit" id="rejectBtn" disabled
+            class="border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium px-6 py-2.5 rounded-lg transition-colors">
+            Reject Application
+          </button>
+        </form>
+      </div>
+      <p class="text-xs text-gray-400 mt-3">
+        Check the box above to enable these actions.
+      </p>
     </div>
   <?php endif; ?>
 </div>
+
+<script>
+  const confirmBox = document.getElementById('confirm-review');
+  const approveBtn = document.getElementById('approveBtn');
+  const rejectBtn = document.getElementById('rejectBtn');
+  const confirmedInput = document.getElementById('confirmed_review_input');
+
+  if (confirmBox) {
+    confirmBox.addEventListener('change', function () {
+      approveBtn.disabled = !this.checked;
+      rejectBtn.disabled = !this.checked;
+      confirmedInput.value = this.checked ? '1' : '';
+    });
+  }
+
+  const approveForm = document.getElementById('approveForm');
+  if (approveForm) {
+    approveForm.addEventListener('submit', function (e) {
+      if (!confirm('Approve this application? This will notify the student to proceed to payment.')) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  const rejectForm = document.getElementById('rejectForm');
+  if (rejectForm) {
+    rejectForm.addEventListener('submit', function (e) {
+      if (!confirm('Reject this application? This action can be reconsidered later, but the student will need to be informed separately.')) {
+        e.preventDefault();
+      }
+    });
+  }
+</script>
+
 <?php
 $pageContent = ob_get_clean();
 

@@ -1,5 +1,5 @@
 <?php
-// includes/sidebar.php — ONE sidebar renderer for student, staff, and shared pages alike
+// includes/sidebar.php — ONE sidebar renderer for student, staff, and shared pages
 
 function render_shell(array $options): void {
     $pageContent = $options['pageContent'] ?? '';
@@ -12,9 +12,8 @@ function render_shell(array $options): void {
     $currentDir  = basename(dirname($_SERVER['SCRIPT_NAME']));
     $currentFile = basename($_SERVER['SCRIPT_NAME']);
 
-    // ===== FULL NAV DEFINITION, ONE SOURCE OF TRUTH =====
-    // 'roles' omitted or 'shared' = visible to every logged-in user.
-    // 'roles' => ['admissions'] etc. = visible only to that role.
+    // Navigation items for the sidebar. Each item has a section, label, href, and optional roles.
+    // 'roles' => ['admissions'] etc. = visible only to that role. If omitted = shared/accessible to all
     $navItems = [
         [
             'section' => 'REGISTRATION',

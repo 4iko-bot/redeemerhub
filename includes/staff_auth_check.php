@@ -2,7 +2,6 @@
 // includes/staff_auth_check.php — all staff pages
 // $allowedRoles = ['admissions', 'ict_head'];
 
-
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }

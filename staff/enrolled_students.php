@@ -1,0 +1,143 @@
+<?php
+$allowedRoles = ['registrar'];
+require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/sidebar.php';
+require_once __DIR__ . '/../includes/db.php';
+
+// ===== FILTERS =====
+$search = trim($_GET['search'] ?? '');
+$gradeFilter = trim($_GET['grade'] ?? '');
+
+// "Officially enrolled" = Admissions approved the application AND
+// Treasury verified at least one tuition payment for that student.
+$sql = "SELECT er.*, u.user_email
+        FROM enrollment_records er
+        JOIN users u ON u.user_id = er.enrec_user_id
+        WHERE er.enrec_status = 'approved'
+        AND EXISTS (
+            SELECT 1 FROM payments p
+            WHERE p.paym_user_id = er.enrec_user_id
+            AND p.paym_fee_type = 'tuition'
+            AND p.paym_status = 'verified'
+        )";
+$params = [];
+
+if ($search !== '') {
+    $sql .= ' AND (er.enrec_first_name LIKE ? OR er.enrec_last_name LIKE ? OR er.enrec_lrn LIKE ? OR er.enrec_student_number LIKE ?)';
+    $params[] = "%$search%";
+    $params[] = "%$search%";
+    $params[] = "%$search%";
+    $params[] = "%$search%";
+}
+if ($gradeFilter !== '') {
+    $sql .= ' AND er.enrec_grade_level = ?';
+    $params[] = $gradeFilter;
+}
+$sql .= ' ORDER BY er.enrec_last_name, er.enrec_first_name';
+
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$students = $stmt->fetchAll();
+
+// ===== STATS =====
+$statsStmt = $pdo->query(
+    "SELECT COUNT(DISTINCT er.enrec_id) AS total
+     FROM enrollment_records er
+     WHERE er.enrec_status = 'approved'
+     AND EXISTS (
+         SELECT 1 FROM payments p
+         WHERE p.paym_user_id = er.enrec_user_id
+         AND p.paym_fee_type = 'tuition'
+         AND p.paym_status = 'verified'
+     )"
+);
+$totalEnrolled = (int) $statsStmt->fetchColumn();
+
+$gradeLevels = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6','Grade 7','Grade 8','Grade 9','Grade 10','Grade 11','Grade 12'];
+
+ob_start();
+?>
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Enrolled Students</h1>
+  <p class="text-gray-500 text-sm md:text-base mb-6">
+    Official record of students who have completed enrollment — application approved and tuition payment verified.
+  </p>
+
+  <!-- ===== STATS ===== -->
+  <div class="bg-card border border-gray-200 rounded-xl p-5 mb-6 inline-block">
+    <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL ENROLLED</p>
+    <p class="text-2xl font-bold text-status-green-text"><?= $totalEnrolled ?></p>
+  </div>
+
+  <!-- ===== FILTERS ===== -->
+  <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
+    <div class="flex-1 min-w-[200px]">
+      <label class="block text-xs font-medium text-gray-600 mb-1">Search by name, LRN, or student number</label>
+      <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="e.g. Dela Cruz" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Grade Level</label>
+      <select name="grade" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        <option value="">All grades</option>
+        <?php foreach ($gradeLevels as $grade): ?>
+          <option value="<?= htmlspecialchars($grade) ?>" <?= $gradeFilter === $grade ? 'selected' : '' ?>><?= htmlspecialchars($grade) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Filter</button>
+    <?php if ($search !== '' || $gradeFilter !== ''): ?>
+      <a href="enrolled_students.php" class="text-sm text-gray-500 hover:text-gray-700 px-2 py-2">Clear</a>
+    <?php endif; ?>
+  </form>
+
+  <!-- ===== STUDENTS TABLE ===== -->
+  <?php if (empty($students)): ?>
+    <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
+      <p class="text-sm text-gray-500">No fully enrolled students match your search.</p>
+    </div>
+  <?php else: ?>
+    <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 border-b border-gray-200">
+          <tr class="text-left text-xs font-semibold text-gray-500">
+            <th class="px-5 py-3">Student</th>
+            <th class="px-5 py-3">LRN</th>
+            <th class="px-5 py-3">Grade Level</th>
+            <th class="px-5 py-3">Strand</th>
+            <th class="px-5 py-3 text-right">Details</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <?php foreach ($students as $s): ?>
+            <tr class="hover:bg-gray-50">
+              <td class="px-5 py-3">
+                <p class="font-medium text-gray-900"><?= htmlspecialchars($s['enrec_first_name'] . ' ' . $s['enrec_last_name']) ?></p>
+                <p class="text-xs text-gray-500"><?= htmlspecialchars($s['user_email']) ?></p>
+              </td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrec_lrn']) ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrec_grade_level']) ?></td>
+              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($s['enrec_strand'] ?: '—') ?></td>
+              <td class="px-5 py-3 text-right">
+                <a href="enrolled_student_view.php?id=<?= $s['enrec_id'] ?>" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                  View Record
+                </a>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</div>
+<?php
+$pageContent = ob_get_clean();
+
+render_shell([
+    'pageContent' => $pageContent,
+    'pageTitle' => 'Enrolled Students — enrollero',
+    'userName' => $loggedInUserName,
+    'userRole' => $loggedInUserRole,
+    'signOutHref' => '../logout.php',
+]);
+?>

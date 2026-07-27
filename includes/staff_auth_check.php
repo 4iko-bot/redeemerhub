@@ -21,7 +21,7 @@ if (!in_array($_SESSION['user_role'], $staffRoles, true)) {
 }
 
 if (!empty($allowedRoles) && !in_array($_SESSION['user_role'], $allowedRoles, true)) {
-    header('Location: adm_applications.php'); 
+    header('Location: admissions.php'); 
     exit;
 }
 

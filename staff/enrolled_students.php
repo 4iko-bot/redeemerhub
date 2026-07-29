@@ -5,30 +5,22 @@ require_once __DIR__ . '/../includes/allow_role.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
-// ===== FILTERS =====
+$elementaryGrades = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6'];
+$jhsGrades = ['Grade 7','Grade 8','Grade 9','Grade 10'];
+$shsGrades = ['Grade 11','Grade 12'];
+
 $search = trim($_GET['search'] ?? '');
 $gradeFilter = trim($_GET['grade'] ?? '');
 
-// "Officially enrolled" = Admissions approved the application AND
-// Treasury verified at least one tuition payment for that student.
 $sql = "SELECT er.*, u.user_email
         FROM enrollment_records er
         JOIN users u ON u.user_id = er.enrec_user_id
-        WHERE er.enrec_status = 'approved'
-        AND EXISTS (
-            SELECT 1 FROM payments p
-            WHERE p.paym_user_id = er.enrec_user_id
-            AND p.paym_fee_type = 'tuition'
-            AND p.paym_status = 'verified'
-        )";
+        WHERE er.enrec_enrollment_status = 'enrolled'";
 $params = [];
 
 if ($search !== '') {
     $sql .= ' AND (er.enrec_first_name LIKE ? OR er.enrec_last_name LIKE ? OR er.enrec_lrn LIKE ? OR er.enrec_student_number LIKE ?)';
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
+    $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if ($gradeFilter !== '') {
     $sql .= ' AND er.enrec_grade_level = ?';
@@ -40,37 +32,49 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $students = $stmt->fetchAll();
 
-// ===== STATS =====
+// ===== STATS BY GRADE BAND =====
 $statsStmt = $pdo->query(
-    "SELECT COUNT(DISTINCT er.enrec_id) AS total
-     FROM enrollment_records er
-     WHERE er.enrec_status = 'approved'
-     AND EXISTS (
-         SELECT 1 FROM payments p
-         WHERE p.paym_user_id = er.enrec_user_id
-         AND p.paym_fee_type = 'tuition'
-         AND p.paym_status = 'verified'
-     )"
+    "SELECT
+        COUNT(*) AS total,
+        SUM(enrec_grade_level IN ('Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6')) AS elementary,
+        SUM(enrec_grade_level IN ('Grade 7','Grade 8','Grade 9','Grade 10')) AS jhs,
+        SUM(enrec_grade_level IN ('Grade 11','Grade 12')) AS shs
+     FROM enrollment_records
+     WHERE enrec_enrollment_status = 'enrolled'"
 );
-$totalEnrolled = (int) $statsStmt->fetchColumn();
+$stats = $statsStmt->fetch();
 
-$gradeLevels = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6','Grade 7','Grade 8','Grade 9','Grade 10','Grade 11','Grade 12'];
+$gradeLevels = array_merge($elementaryGrades, $jhsGrades, $shsGrades);
 
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Enrolled Students</h1>
-  <p class="text-gray-500 text-sm md:text-base mb-6">
-    Official record of students who have completed enrollment — application approved and tuition payment verified.
-  </p>
-
-  <!-- ===== STATS ===== -->
-  <div class="bg-card border border-gray-200 rounded-xl p-5 mb-6 inline-block">
-    <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL ENROLLED</p>
-    <p class="text-2xl font-bold text-status-green-text"><?= $totalEnrolled ?></p>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
+    <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Enrolled Students</h1>
+    <p class="text-gray-500 text-sm md:text-base">
+      Official record of students who have completed enrollment — application approved and tuition payment verified.
+    </p>
   </div>
 
-  <!-- ===== FILTERS ===== -->
+  <div class="grid sm:grid-cols-4 gap-4 mb-6">
+    <div class="bg-card border border-gray-200 rounded-xl p-5">
+      <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL ENROLLED</p>
+      <p class="text-2xl font-bold text-status-green-text"><?= (int) $stats['total'] ?></p>
+    </div>
+    <div class="bg-card border border-gray-200 rounded-xl p-5">
+      <p class="text-xs font-semibold text-gray-500 mb-1">ELEMENTARY</p>
+      <p class="text-2xl font-bold text-gray-900"><?= (int) $stats['elementary'] ?></p>
+    </div>
+    <div class="bg-card border border-gray-200 rounded-xl p-5">
+      <p class="text-xs font-semibold text-gray-500 mb-1">JUNIOR HIGH</p>
+      <p class="text-2xl font-bold text-gray-900"><?= (int) $stats['jhs'] ?></p>
+    </div>
+    <div class="bg-card border border-gray-200 rounded-xl p-5">
+      <p class="text-xs font-semibold text-gray-500 mb-1">SENIOR HIGH</p>
+      <p class="text-2xl font-bold text-gray-900"><?= (int) $stats['shs'] ?></p>
+    </div>
+  </div>
+
   <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
     <div class="flex-1 min-w-[200px]">
       <label class="block text-xs font-medium text-gray-600 mb-1">Search by name, LRN, or student number</label>
@@ -91,10 +95,9 @@ ob_start();
     <?php endif; ?>
   </form>
 
-  <!-- ===== STUDENTS TABLE ===== -->
   <?php if (empty($students)): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
-      <p class="text-sm text-gray-500">No fully enrolled students match your search.</p>
+      <p class="text-sm text-gray-500">No enrolled students match your search.</p>
     </div>
   <?php else: ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
@@ -119,7 +122,7 @@ ob_start();
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrec_grade_level']) ?></td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($s['enrec_strand'] ?: '—') ?></td>
               <td class="px-5 py-3 text-right">
-                <a href="enrolled_student_view.php?id=<?= $s['enrec_id'] ?>" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                <a href="student_record_view.php?id=<?= $s['enrec_id'] ?>&from=enrolled" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                   View Record
                 </a>
               </td>
@@ -132,7 +135,6 @@ ob_start();
 </div>
 <?php
 $pageContent = ob_get_clean();
-
 render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'Enrolled Students — enrollero',

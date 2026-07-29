@@ -19,7 +19,7 @@ if ($search !== '') {
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if ($statusFilter !== '') {
-    $sql .= ' AND er.enrec_status = ?';
+    $sql .= ' AND er.enrec_enrollment_status = ?';
     $params[] = $statusFilter;
 }
 $sql .= ' ORDER BY er.enrec_last_name, er.enrec_first_name';
@@ -29,10 +29,11 @@ $stmt->execute($params);
 $records = $stmt->fetchAll();
 
 $statusStyles = [
-    'draft'     => 'bg-gray-100 text-gray-600',
-    'submitted' => 'bg-status-amber-bg text-status-amber-text',
-    'approved'  => 'bg-status-green-bg text-status-green-text',
-    'rejected'  => 'bg-status-red-bg text-status-red-text',
+    'pending'     => 'bg-gray-100 text-gray-600',
+    'enrolled'    => 'bg-status-green-bg text-status-green-text',
+    'transferred' => 'bg-blue-50 text-primary',
+    'dropped_out' => 'bg-status-red-bg text-status-red-text',
+    'graduated'   => 'bg-status-amber-bg text-status-amber-text',
 ];
 
 ob_start();
@@ -40,7 +41,9 @@ ob_start();
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Student Records</h1>
-    <p class="text-gray-500 text-sm md:text-base">View and manage all student records, at every stage of enrollment.</p>
+    <p class="text-gray-500 text-sm md:text-base">
+      Full archive of every student who has ever applied — including transferred, dropped out, and graduated students.
+    </p>
   </div>
 
   <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
@@ -52,10 +55,11 @@ ob_start();
       <label class="block text-xs font-medium text-gray-600 mb-1">Status</label>
       <select name="status" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
         <option value="">All statuses</option>
-        <option value="draft" <?= $statusFilter === 'draft' ? 'selected' : '' ?>>Draft</option>
-        <option value="submitted" <?= $statusFilter === 'submitted' ? 'selected' : '' ?>>Submitted</option>
-        <option value="approved" <?= $statusFilter === 'approved' ? 'selected' : '' ?>>Approved</option>
-        <option value="rejected" <?= $statusFilter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+        <option value="pending" <?= $statusFilter === 'pending' ? 'selected' : '' ?>>Pending</option>
+        <option value="enrolled" <?= $statusFilter === 'enrolled' ? 'selected' : '' ?>>Enrolled</option>
+        <option value="transferred" <?= $statusFilter === 'transferred' ? 'selected' : '' ?>>Transferred</option>
+        <option value="dropped_out" <?= $statusFilter === 'dropped_out' ? 'selected' : '' ?>>Dropped Out</option>
+        <option value="graduated" <?= $statusFilter === 'graduated' ? 'selected' : '' ?>>Graduated</option>
       </select>
     </div>
     <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Filter</button>
@@ -90,12 +94,12 @@ ob_start();
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['enrec_student_number'] ?: '—') ?></td>
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['enrec_grade_level']) ?></td>
               <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$r['enrec_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-                  <?= htmlspecialchars(strtoupper($r['enrec_status'])) ?>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$r['enrec_enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
+                  <?= htmlspecialchars(strtoupper(str_replace('_', ' ', $r['enrec_enrollment_status']))) ?>
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
-                <a href="student_record_view.php?id=<?= $r['enrec_id'] ?>" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                <a href="student_record_view.php?id=<?= $r['enrec_id'] ?>&from=records" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                   View Record
                 </a>
               </td>

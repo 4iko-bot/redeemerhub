@@ -9,63 +9,56 @@ function peso($amount) {
   return '₱' . number_format($amount, 2, '.', ',');
 }
 
-// ===== HANDLE VERIFY/REJECT ACTIONS =====
 $actionMessage = '';
+$actionError = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['paym_id'], $_POST['action'])) {
     $paymId = (int) $_POST['paym_id'];
     $action = $_POST['action'];
 
     if (in_array($action, ['verify', 'reject'], true)) {
-        $newStatus = $action === 'verify' ? 'verified' : 'rejected';
-        $stmt = $pdo->prepare(
-            'UPDATE payments
-             SET paym_status = ?, paym_reviewed_by = ?, paym_reviewed_at = NOW()
-             WHERE paym_id = ?'
-        );
-        $stmt->execute([$newStatus, $loggedInUserId, $paymId]);
-        $actionMessage = 'Payment ' . $newStatus . ' successfully.';
+        if (empty($_POST['viewed_proof'])) {
+            $actionError = 'You must open and view the proof of payment before verifying or rejecting.';
+        } else {
+            $newStatus = $action === 'verify' ? 'verified' : 'rejected';
+            $stmt = $pdo->prepare(
+                'UPDATE payments SET paym_status = ?, paym_reviewed_by = ?, paym_reviewed_at = NOW() WHERE paym_id = ?'
+            );
+            $stmt->execute([$newStatus, $loggedInUserId, $paymId]);
+            $actionMessage = 'Payment ' . $newStatus . ' successfully.';
+        }
     }
 }
 
-// ===== FILTERS =====
 $search = trim($_GET['search'] ?? '');
 $statusFilter = $_GET['status'] ?? '';
 
 $sql = "SELECT p.*, u.user_first_name, u.user_last_name, u.user_email
-        FROM payments p
-        JOIN users u ON u.user_id = p.paym_user_id
+        FROM payments p JOIN users u ON u.user_id = p.paym_user_id
         WHERE 1=1";
 $params = [];
-
 if ($search !== '') {
     $sql .= ' AND (u.user_first_name LIKE ? OR u.user_last_name LIKE ? OR u.user_email LIKE ?)';
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
+    $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if (in_array($statusFilter, ['pending', 'verified', 'rejected'], true)) {
     $sql .= ' AND p.paym_status = ?';
     $params[] = $statusFilter;
 }
-$sql .= ' ORDER BY p.paym_uploaded_at DESC';
+$sql .= ' ORDER BY p.paym_uploaded_at ASC';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $payments = $stmt->fetchAll();
 
-// ===== STATS =====
 $statsStmt = $pdo->query(
-    "SELECT
-        COUNT(*) AS total,
-        SUM(paym_status = 'pending') AS pending,
-        SUM(paym_status = 'verified') AS verified,
-        SUM(paym_status = 'rejected') AS rejected
+    "SELECT COUNT(*) AS total, SUM(paym_status = 'pending') AS pending,
+            SUM(paym_status = 'verified') AS verified, SUM(paym_status = 'rejected') AS rejected
      FROM payments"
 );
 $stats = $statsStmt->fetch();
 
 $statusStyles = [
-    'pending'  => 'bg-status-amber-bg text-status-amber-text',
+    'pending' => 'bg-status-amber-bg text-status-amber-text',
     'verified' => 'bg-status-green-bg text-status-green-text',
     'rejected' => 'bg-status-red-bg text-status-red-text',
 ];
@@ -73,16 +66,18 @@ $statusStyles = [
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Payment Verification</h1>
-  <p class="text-gray-500 text-sm md:text-base mb-6">Review and verify student proof-of-payment submissions.</p>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
+    <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Payment Verification</h1>
+    <p class="text-gray-500 text-sm md:text-base">Review and verify student proof-of-payment submissions.</p>
+  </div>
 
   <?php if ($actionMessage): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
-      <?= htmlspecialchars($actionMessage) ?>
-    </div>
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($actionMessage) ?></div>
+  <?php endif; ?>
+  <?php if ($actionError): ?>
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($actionError) ?></div>
   <?php endif; ?>
 
-  <!-- ===== STATS ===== -->
   <div class="grid sm:grid-cols-4 gap-4 mb-6">
     <div class="bg-card border border-gray-200 rounded-xl p-5">
       <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL SUBMISSIONS</p>
@@ -102,7 +97,6 @@ ob_start();
     </div>
   </div>
 
-  <!-- ===== FILTERS ===== -->
   <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
     <div class="flex-1 min-w-[200px]">
       <label class="block text-xs font-medium text-gray-600 mb-1">Search by student name or email</label>
@@ -123,72 +117,89 @@ ob_start();
     <?php endif; ?>
   </form>
 
-  <!-- ===== PAYMENTS TABLE ===== -->
   <?php if (empty($payments)): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
       <p class="text-sm text-gray-500">No payment submissions match your search.</p>
     </div>
   <?php else: ?>
-    <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-      <table class="w-full text-sm">
-        <thead class="bg-gray-50 border-b border-gray-200">
-          <tr class="text-left text-xs font-semibold text-gray-500">
-            <th class="px-5 py-3">Student</th>
-            <th class="px-5 py-3">Fee Type</th>
-            <th class="px-5 py-3">Amount</th>
-            <th class="px-5 py-3">Submitted</th>
-            <th class="px-5 py-3">Status</th>
-            <th class="px-5 py-3 text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100">
-          <?php foreach ($payments as $p): ?>
-            <tr class="hover:bg-gray-50">
-              <td class="px-5 py-3">
-                <p class="font-medium text-gray-900"><?= htmlspecialchars($p['user_first_name'] . ' ' . $p['user_last_name']) ?></p>
-                <p class="text-xs text-gray-500"><?= htmlspecialchars($p['user_email']) ?></p>
-              </td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars(ucfirst($p['paym_fee_type'])) ?></td>
-              <td class="px-5 py-3 font-medium text-gray-900"><?= peso($p['paym_amount']) ?></td>
-              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y g:i A', strtotime($p['paym_uploaded_at']))) ?></td>
-              <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$p['paym_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-                  <?= htmlspecialchars(strtoupper($p['paym_status'])) ?>
-                </span>
-              </td>
-              <td class="px-5 py-3">
-                <div class="flex items-center justify-end gap-2">
-                  <a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                    View
-                  </a>
-                  <?php if ($p['paym_status'] === 'pending'): ?>
-                    <form method="POST" class="inline">
-                      <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
-                      <input type="hidden" name="action" value="verify">
-                      <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                        Verify
-                      </button>
-                    </form>
-                    <form method="POST" class="inline">
-                      <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
-                      <input type="hidden" name="action" value="reject">
-                      <button type="submit" class="border border-status-red-text text-status-red-text hover:bg-status-red-bg font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                        Reject
-                      </button>
-                    </form>
-                  <?php endif; ?>
-                </div>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
+    <div class="space-y-4">
+      <?php foreach ($payments as $p): ?>
+        <div class="bg-card border border-gray-200 rounded-xl p-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap mb-4">
+            <div>
+              <p class="font-semibold text-gray-900"><?= htmlspecialchars($p['user_first_name'] . ' ' . $p['user_last_name']) ?></p>
+              <p class="text-xs text-gray-500"><?= htmlspecialchars($p['user_email']) ?></p>
+              <p class="text-sm text-gray-600 mt-1">
+                <?= htmlspecialchars(ucfirst($p['paym_fee_type'])) ?> · <?= peso($p['paym_amount']) ?> ·
+                Submitted <?= htmlspecialchars(date('M j, Y g:i A', strtotime($p['paym_uploaded_at']))) ?>
+              </p>
+            </div>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$p['paym_status']] ?? 'bg-gray-100 text-gray-600' ?> shrink-0">
+              <?= htmlspecialchars(strtoupper($p['paym_status'])) ?>
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank"
+               class="view-link border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"
+               data-viewed-for="<?= $p['paym_id'] ?>">
+              View Proof of Payment
+            </a>
+
+            <?php if ($p['paym_status'] === 'pending'): ?>
+              <form method="POST" class="verify-form inline">
+                <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
+                <input type="hidden" name="action" value="verify">
+                <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
+                <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
+                  class="action-btn bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                  Verify
+                </button>
+              </form>
+              <form method="POST" class="reject-form inline">
+                <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
+                <input type="hidden" name="action" value="reject">
+                <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
+                <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
+                  class="action-btn border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                  Reject
+                </button>
+              </form>
+              <span class="text-xs text-gray-400 hint-<?= $p['paym_id'] ?>">Click "View Proof" to unlock these actions.</span>
+            <?php endif; ?>
+          </div>
+        </div>
+      <?php endforeach; ?>
     </div>
   <?php endif; ?>
 </div>
+
+<script>
+  document.querySelectorAll('.view-link').forEach(function (link) {
+    link.addEventListener('click', function () {
+      const id = this.dataset.viewedFor;
+      document.querySelectorAll(`[data-for="${id}"]`).forEach(function (el) {
+        if (el.classList.contains('action-btn')) el.disabled = false;
+        if (el.classList.contains('viewed-flag')) el.value = '1';
+      });
+      const hint = document.querySelector(`.hint-${id}`);
+      if (hint) hint.style.display = 'none';
+    });
+  });
+
+  document.querySelectorAll('.verify-form').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (!confirm('Verify this payment? This confirms the amount and proof are correct.')) e.preventDefault();
+    });
+  });
+  document.querySelectorAll('.reject-form').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (!confirm('Reject this payment submission?')) e.preventDefault();
+    });
+  });
+</script>
 <?php
 $pageContent = ob_get_clean();
-
 render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'Payment Verification — enrollero',

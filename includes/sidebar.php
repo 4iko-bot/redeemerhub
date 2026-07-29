@@ -28,8 +28,8 @@ function render_shell(array $options): void {
             'section' => 'REVIEW',
             'links' => [
                 ['folder' => 'staff', 'file' => 'admissions.php', 'label' => 'Applications Review', 'roles' => ['admissions'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
-                ['folder' => 'staff', 'file' => 'payment_verification.php', 'label' => 'Payment Verification', 'roles' => ['treasury'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'payment_transactions.php', 'label' => 'Payment Transactions', 'roles' => ['treasury'], 'accentColor' => '#F59E0B', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'staff', 'file' => 'payment_verification.php', 'label' => 'Payment Verification', 'roles' => ['treasury'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'fees_reference.php', 'label' => 'Fees Reference', 'roles' => ['treasury'], 'accentColor' => '#38BDF8', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M14 2v6h6" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'enrolled_students.php', 'label' => 'Enrolled Students', 'roles' => ['registrar'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><circle cx="9" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'student_records.php', 'label' => 'Student Records', 'roles' => ['registrar'], 'accentColor' => '#818CF8', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
@@ -63,8 +63,7 @@ function render_shell(array $options): void {
     }
 
     // Compute the correct href + active-state for every visible link,
-    // based on the CURRENT page's folder — this is what makes shared
-    // pages work correctly whether reached from student/ or staff/.
+    // based on the CURRENT page's folder — this is what makes shared pages work correctly whether reached from student/ or staff/.
     $currentLink = null;
     foreach ($visibleNavItems as &$group) {
         foreach ($group['links'] as &$link) {

@@ -37,7 +37,7 @@ $statusStyles = [
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-4xl w-full mx-auto">
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
     <div>
       <h1 class="text-2xl font-bold text-gray-900 mb-1"><?= htmlspecialchars($student['enrec_first_name'] . ' ' . $student['enrec_last_name']) ?></h1>

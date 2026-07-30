@@ -4,7 +4,6 @@ require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/enroll_tracker.php';
 
-
 $docConfig = [
     'birth-cert'  => ['title' => 'Birth Certificate (PSA)', 'status' => 'required'],
     'report-card' => ['title' => 'Report Card (Form 138)', 'status' => 'required'],
@@ -14,8 +13,6 @@ $docConfig = [
     'waiver'      => ['title' => 'Waiver Request of Document', 'status' => 'optional'],
 ];
 
-// ===== TUITION FEE BREAKDOWN (tabs removed — this page is tuition-only now;
-// Book/Uniform fee info lives in the right-panel reference PDFs instead) =====
 $tuitionFees = [
   ['label' => 'Tuition Fee (per unit) (₱977.00 × 15 units)', 'amount' => 14655],
   ['label' => 'Matriculation / Registration', 'amount' => 1500],
@@ -46,14 +43,18 @@ function peso($amount) {
   return '₱' . number_format($amount, 2, '.', ',');
 }
 
-// ===== REGISTRATION STATUS =====
-$existingStmt = $pdo->prepare('SELECT enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
-$existingStmt->execute([$loggedInUserId]);
-$statusRow = $existingStmt->fetch();
-$registrationStatus = $statusRow['enrec_status'] ?? null;
-$registrationComplete = $registrationStatus === 'submitted' || $registrationStatus === 'documents_complete' || $registrationStatus === 'assessed';
+// ===== SINGLE SOURCE OF TRUTH FOR STEP TRACKING =====
+// Same function used by enrollment.php and requirements.php — this is
+// what actually fixes the "not synced" issue. No more locally-invented
+// statuses like 'assessed' that don't exist in the database.
+$currentStep = get_enrollment_current_step($pdo, $loggedInUserId);
 
-// ===== DOCUMENT COMPLETION CHECK =====
+// Payment unlocks once Admissions has genuinely approved the application
+// (currentStep reaches 3 or higher) — tied to real data, not a fake status.
+$canUploadPayment = $currentStep >= 3;
+
+// Still check document completion separately, just for clearer banner
+// messaging about *why* payment might be locked.
 $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM documents WHERE doc_user_id = ?');
 $docStmt->execute([$loggedInUserId]);
 $uploadedByType = [];
@@ -62,77 +63,35 @@ foreach ($docStmt->fetchAll() as $row) {
 }
 $allRequiredDocsUploaded = true;
 foreach ($docConfig as $id => $config) {
-    if ($config['status'] === 'required') {
-        if (($uploadedByType[$id] ?? null) !== 'uploaded') {
-            $allRequiredDocsUploaded = false;
-            break;
-        }
+    if ($config['status'] === 'required' && ($uploadedByType[$id] ?? null) !== 'uploaded') {
+        $allRequiredDocsUploaded = false;
+        break;
     }
 }
+$registrationComplete = $currentStep >= 1;
 
-// ===== ASSESSMENT APPROVAL CHECK =====
-$assessmentApproved = $registrationStatus === 'assessed';
-$canUploadPayment = $registrationComplete && $allRequiredDocsUploaded && $assessmentApproved;
-
-// ===== PAYMENT PLAN DEFINITIONS =====
-// Each plan defines its own installment schedule. "key" values here are
-// what gets stored in payments.paym_fee_type for each installment row,
-// and in enrollment_records.enrec_payment_plan for the chosen plan.
-$paymentPlans = [
-    'quarterly' => [
-        'label' => 'Quarterly',
-        'badge' => 'QUARTERLY',
-        'installments' => [
-            ['key' => 'downpayment',   'label' => 'Downpayment',     'date' => 'Upon enrollment', 'amount' => 5000],
-            ['key' => 'installment_1', 'label' => '1st Installment', 'date' => 'Aug 20, 2027',     'amount' => 5250],
-            ['key' => 'installment_2', 'label' => '2nd Installment', 'date' => 'Sep 20, 2027',     'amount' => 5250],
-            ['key' => 'installment_3', 'label' => '3rd Installment', 'date' => 'Oct 20, 2027',     'amount' => 5250],
-        ],
-    ],
-    'full_cash' => [
-        'label' => 'Full Cash (5% Discount)',
-        'badge' => '5% OFF',
-        'installments' => [
-            ['key' => 'full_cash', 'label' => 'Full Payment', 'date' => 'By May 20, 2027', 'amount' => 19237.50],
-        ],
-    ],
-    'semestral' => [
-        'label' => 'Semestral',
-        'badge' => '2 PAYMENTS',
-        'installments' => [
-            ['key' => 'semestral_1', 'label' => '1st Payment', 'date' => 'Jun 20, 2027', 'amount' => 10500],
-            ['key' => 'semestral_2', 'label' => '2nd Payment', 'date' => 'Nov 20, 2027', 'amount' => 10500],
-        ],
+// ===== FIXED PAYMENT PLAN — Quarterly only, no more switching =====
+$activePlan = [
+    'label' => 'Quarterly',
+    'badge' => 'QUARTERLY',
+    'installments' => [
+        ['key' => 'downpayment',   'label' => 'Downpayment',     'date' => 'Upon enrollment', 'amount' => 5000],
+        ['key' => 'installment_1', 'label' => '1st Installment', 'date' => 'Aug 20, 2027',     'amount' => 5250],
+        ['key' => 'installment_2', 'label' => '2nd Installment', 'date' => 'Sep 20, 2027',     'amount' => 5250],
+        ['key' => 'installment_3', 'label' => '3rd Installment', 'date' => 'Oct 20, 2027',     'amount' => 5250],
     ],
 ];
 
-// ===== SELECT / CHANGE PAYMENT PLAN =====
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['selectPlan'])) {
-    $chosenPlan = $_POST['selectPlan'];
-    if (array_key_exists($chosenPlan, $paymentPlans)) {
-        $updatePlan = $pdo->prepare('UPDATE enrollment_records SET enrec_payment_plan = ? WHERE enrec_user_id = ?');
-        $updatePlan->execute([$chosenPlan, $loggedInUserId]);
-        $statusRow['enrec_payment_plan'] = $chosenPlan;
-    }
-    header('Location: payments.php');
-    exit;
-}
-
-$activePlanKey = $statusRow['enrec_payment_plan'] ?? 'quarterly';
-if (!array_key_exists($activePlanKey, $paymentPlans)) {
-    $activePlanKey = 'quarterly';
-}
-$activePlan = $paymentPlans[$activePlanKey];
-
 // ===== PULL THIS USER'S PAYMENT RECORDS BY INSTALLMENT KEY =====
-$paymentsStmt = $pdo->prepare('SELECT * FROM payments WHERE paym_user_id = ?');
+$paymentsStmt = $pdo->prepare('SELECT * FROM payments WHERE paym_user_id = ? ORDER BY paym_uploaded_at DESC');
 $paymentsStmt->execute([$loggedInUserId]);
 $paymentsByType = [];
 foreach ($paymentsStmt->fetchAll() as $row) {
-    // If multiple uploads exist for the same installment, keep the most
-    // recent one (assuming DESC-friendly ordering isn't guaranteed here,
-    // this just keeps the last one seen).
-    $paymentsByType[$row['paym_fee_type']] = $row;
+    // Keep only the most recent row per installment key (ORDER BY above
+    // means the first one we see for each key is the newest).
+    if (!isset($paymentsByType[$row['paym_fee_type']])) {
+        $paymentsByType[$row['paym_fee_type']] = $row;
+    }
 }
 
 // ===== FILE UPLOAD =====
@@ -142,13 +101,19 @@ if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0755, true);
 }
 
+// Maps the modal's internal method key to the actual database enum value
+$methodLabels = [
+    'bank_transfer' => 'Bank Transfer',
+    'gcash' => 'Gcash',
+];
+
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && isset($_FILES['proofFile'])
     && $_FILES['proofFile']['error'] === UPLOAD_ERR_OK
 ) {
     if (!$canUploadPayment) {
-        $uploadMessage = 'You cannot upload proof of payment until your requirements are complete and your assessment has been approved.';
+        $uploadMessage = 'You cannot upload proof of payment until your requirements are complete and your application has been approved.';
     } else {
         $file = $_FILES['proofFile'];
         $allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
@@ -169,12 +134,14 @@ if (
 
         if (!$installmentMeta) {
             $uploadMessage = 'Invalid installment selected.';
-        } elseif (!in_array($paymentMethod, ['bank_transfer', 'gcash'], true)) {
+        } elseif (!isset($methodLabels[$paymentMethod])) {
             $uploadMessage = 'Please select a payment method.';
         } elseif ($referenceNumber === '') {
             $uploadMessage = 'Please enter your reference number.';
-        } elseif (!in_array($ext, $allowedExtensions, true) || $file['size'] > $maxSize) {
-            $uploadMessage = 'Invalid file. Please upload a PDF, JPG, or PNG under 5MB.';
+        } elseif (!in_array($ext, $allowedExtensions, true)) {
+            $uploadMessage = 'Invalid file type. Only PDF, JPG, and PNG are accepted.';
+        } elseif ($file['size'] > $maxSize) {
+            $uploadMessage = 'File is too large. Maximum size is 5MB.';
         } else {
             $newFilename = $loggedInUserId . '_' . $installmentKey . '_' . time() . '.' . $ext;
             $destination = $uploadDir . $newFilename;
@@ -182,20 +149,23 @@ if (
             if (move_uploaded_file($file['tmp_name'], $destination)) {
                 $relativePath = 'uploads/payments/' . $newFilename;
                 $stmt = $pdo->prepare(
-                    'INSERT INTO payments (paym_user_id, paym_fee_type, paym_file_path, paym_amount, paym_status, paym_method, paym_reference_number)
-                     VALUES (?, ?, ?, ?, "pending", ?, ?)
-                     ON DUPLICATE KEY UPDATE paym_file_path = VALUES(paym_file_path), paym_amount = VALUES(paym_amount), paym_status = "pending", paym_method = VALUES(paym_method), paym_reference_number = VALUES(paym_reference_number)'
+                    'INSERT INTO payments (paym_user_id, paym_fee_type, paym_plan, paym_reference_number, paym_file_path, paym_amount, paym_status)
+                     VALUES (?, ?, ?, ?, ?, ?, "pending")'
                 );
-                $stmt->execute([$loggedInUserId, $installmentKey, $relativePath, $installmentMeta['amount'], $paymentMethod, $referenceNumber]);
+                $stmt->execute([
+                    $loggedInUserId,
+                    $installmentKey,
+                    $methodLabels[$paymentMethod],
+                    $referenceNumber,
+                    $relativePath,
+                    $installmentMeta['amount'],
+                ]);
                 $uploadMessage = 'Proof of payment uploaded successfully.';
-                // Refresh in-memory record so the page below reflects it immediately
                 $paymentsByType[$installmentKey] = [
                     'paym_fee_type' => $installmentKey,
                     'paym_file_path' => $relativePath,
                     'paym_amount' => $installmentMeta['amount'],
                     'paym_status' => 'pending',
-                    'paym_method' => $paymentMethod,
-                    'paym_reference_number' => $referenceNumber,
                 ];
             } else {
                 $uploadMessage = 'Something went wrong saving your file. Please try again.';
@@ -218,20 +188,7 @@ foreach ($activePlan['installments'] as $inst) {
 }
 $planFullyPaid = $verifiedCount === count($activePlan['installments']);
 
-// ===== ACCURATE STEP CALCULATION =====
-if (!$registrationComplete) {
-    $currentStep = 0;
-} elseif (!$allRequiredDocsUploaded) {
-    $currentStep = 1;
-} elseif (!$assessmentApproved) {
-    $currentStep = 2;
-} elseif (!$planFullyPaid) {
-    $currentStep = 3;
-} else {
-    $currentStep = 4;
-}
-
-// ===== STAFF-UPLOADED FEE REFERENCE PDFs (Book / Uniform fee info) =====
+// ===== STAFF-UPLOADED FEE REFERENCE PDFs =====
 $feeReferenceDir = __DIR__ . '/../uploads/fee_references/';
 $uniformPdfExists = file_exists($feeReferenceDir . 'uniform_fees.pdf');
 $booksPdfExists   = file_exists($feeReferenceDir . 'books_fees.pdf');
@@ -253,8 +210,8 @@ ob_start();
           <span class="font-semibold">Please finish uploading your requirements first.</span>
           Visit the Requirements page to submit all required documents before proceeding to payment.
         <?php else: ?>
-          <span class="font-semibold">Waiting for assessment approval.</span>
-          Once the Admissions Office reviews and approves your documents, you'll be able to upload proof of payment here.
+          <span class="font-semibold">Waiting for application approval.</span>
+          Once the Admissions Office reviews and approves your application, you'll be able to upload proof of payment here.
         <?php endif; ?>
       </p>
     </div>
@@ -287,7 +244,7 @@ ob_start();
       </svg>
       <p class="text-sm text-primary">
         <span class="font-semibold">You're clear to pay!</span>
-        Your assessment has been approved. Upload your proof of payment below once you've settled your tuition.
+        Your application has been approved. Upload your proof of payment below once you've settled your tuition.
       </p>
     </div>
   <?php endif; ?>
@@ -322,7 +279,6 @@ ob_start();
 
   <!-- ===== MAIN GRID: FEE BREAKDOWN + ACTIVE PLAN ===== -->
   <div class="grid lg:grid-cols-[1.6fr_1fr] gap-6">
-    <!-- LEFT: Title + Fee Breakdown (tuition only) -->
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
       <div class="flex items-start justify-between gap-4 flex-wrap mb-2">
         <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Payments</h1>
@@ -362,7 +318,6 @@ ob_start();
         </div>
       </div>
 
-      <!-- ===== INSTALLMENT UPLOAD LIST (based on the active plan) ===== -->
       <div class="mt-6 pt-6 border-t border-gray-200">
         <?php if ($uploadMessage): ?>
           <div class="mb-3 p-3 rounded-lg <?= strpos($uploadMessage, 'successfully') !== false ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700' ?> text-sm">
@@ -412,9 +367,7 @@ ob_start();
       </div>
     </div>
 
-    <!-- RIGHT: Fee Reference Docs + Active Plan + Alternatives -->
     <div class="space-y-6">
-      <!-- FEE REFERENCE DOCUMENTS (Book / Uniform fees live here, not as tabs) -->
       <div class="bg-card border border-gray-200 rounded-xl p-6">
         <p class="text-xs font-semibold text-gray-500 tracking-wide mb-3">FEE REFERENCE DOCUMENTS</p>
         <div class="space-y-2">
@@ -444,7 +397,6 @@ ob_start();
         </div>
       </div>
 
-      <!-- Active Plan — now reflects real payment data -->
       <div class="bg-card border border-gray-200 rounded-xl p-6">
         <div class="flex items-center justify-between mb-4">
           <p class="text-xs font-semibold text-gray-500 tracking-wide">ACTIVE PLAN</p>
@@ -477,44 +429,6 @@ ob_start();
         </div>
       </div>
 
-      <!-- Alternative Plans — now clickable, switches the active plan -->
-      <div class="bg-card border border-gray-200 rounded-xl p-6">
-        <p class="text-xs font-semibold text-gray-500 tracking-wide mb-3">CHOOSE A PAYMENT PLAN</p>
-        <div class="space-y-3">
-          <?php foreach ($paymentPlans as $planKey => $plan): ?>
-            <?php
-              $planTotal = array_sum(array_column($plan['installments'], 'amount'));
-              $isSelected = $planKey === $activePlanKey;
-            ?>
-            <form method="POST">
-              <input type="hidden" name="selectPlan" value="<?= htmlspecialchars($planKey) ?>">
-              <button
-                type="submit"
-                <?= $isSelected ? 'disabled' : '' ?>
-                class="w-full text-left rounded-lg p-3 transition-colors border <?=
-                  $isSelected
-                    ? 'border-primary bg-blue-50 cursor-default'
-                    : 'border-gray-200 hover:border-primary hover:bg-blue-50/50 cursor-pointer'
-                ?>"
-              >
-                <div class="flex items-center justify-between mb-1">
-                  <p class="text-xs font-semibold <?= $isSelected ? 'text-primary' : 'text-gray-600' ?>"><?= htmlspecialchars(strtoupper($plan['label'])) ?></p>
-                  <?php if ($isSelected): ?>
-                    <span class="text-xs font-semibold text-primary flex items-center gap-1">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="m20 6-11 11-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-                      Selected
-                    </span>
-                  <?php endif; ?>
-                </div>
-                <p class="text-xs text-gray-500 mb-1"><?= count($plan['installments']) ?> payment<?= count($plan['installments']) > 1 ? 's' : '' ?></p>
-                <p class="font-bold text-gray-900"><?= peso($planTotal) ?></p>
-              </button>
-            </form>
-          <?php endforeach; ?>
-        </div>
-      </div>
-
-      <!-- Authorized channels -->
       <div class="bg-card border border-gray-200 rounded-xl p-6 text-center">
         <p class="text-xs font-semibold text-gray-500 tracking-wide mb-2">AUTHORIZED PAYMENT CHANNELS</p>
         <p class="text-sm text-gray-600 mb-2">BDO · GCash</p>
@@ -569,14 +483,15 @@ ob_start();
       </div>
 
       <div class="mb-3">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Reference Number</label>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Reference Number <span class="text-red-500">*</span></label>
         <input type="text" name="referenceNumber" required placeholder="e.g. 000123456789" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
       </div>
 
-      <div class="mb-4">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Proof of Payment</label>
+      <div class="mb-1">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Proof of Payment <span class="text-red-500">*</span></label>
         <input type="file" name="proofFile" required accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-700 border border-gray-300 rounded-lg px-3 py-2 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-blue-50 file:text-primary file:text-sm file:font-medium">
       </div>
+      <p class="text-xs text-gray-400 mb-4">One file only — PDF, JPG, or PNG, max 5MB.</p>
 
       <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors">
         Submit Payment
@@ -630,11 +545,8 @@ $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'Payments — enrollero',
-    'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
-    'userRole' => ucfirst($loggedInUserRole),
-    'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',
 ]);
 ?>

@@ -56,9 +56,6 @@ ob_start();
         <?php endif; ?>
       </p>
     </div>
-    <button class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">
-      Edit Profile
-    </button>
   </div>
 
   <?php if (!$isStudent): ?>

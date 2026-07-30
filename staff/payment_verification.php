@@ -122,54 +122,67 @@ ob_start();
       <p class="text-sm text-gray-500">No payment submissions match your search.</p>
     </div>
   <?php else: ?>
-    <div class="space-y-4">
-      <?php foreach ($payments as $p): ?>
-        <div class="bg-card border border-gray-200 rounded-xl p-5">
-          <div class="flex items-start justify-between gap-4 flex-wrap mb-4">
-            <div>
-              <p class="font-semibold text-gray-900"><?= htmlspecialchars($p['user_first_name'] . ' ' . $p['user_last_name']) ?></p>
-              <p class="text-xs text-gray-500"><?= htmlspecialchars($p['user_email']) ?></p>
-              <p class="text-sm text-gray-600 mt-1">
-                <?= htmlspecialchars(ucfirst($p['paym_fee_type'])) ?> · <?= peso($p['paym_amount']) ?> ·
-                Submitted <?= htmlspecialchars(date('M j, Y g:i A', strtotime($p['paym_uploaded_at']))) ?>
-              </p>
-            </div>
-            <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$p['paym_status']] ?? 'bg-gray-100 text-gray-600' ?> shrink-0">
-              <?= htmlspecialchars(strtoupper($p['paym_status'])) ?>
-            </span>
-          </div>
+    <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 border-b border-gray-200">
+          <tr class="text-left text-xs font-semibold text-gray-500">
+            <th class="px-5 py-3">Student</th>
+            <th class="px-5 py-3">Fee Type</th>
+            <th class="px-5 py-3">Amount</th>
+            <th class="px-5 py-3">Submitted</th>
+            <th class="px-5 py-3">Status</th>
+            <th class="px-5 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <?php foreach ($payments as $p): ?>
+            <tr class="hover:bg-gray-50">
+              <td class="px-5 py-3">
+                <p class="font-medium text-gray-900"><?= htmlspecialchars($p['user_first_name'] . ' ' . $p['user_last_name']) ?></p>
+                <p class="text-xs text-gray-500"><?= htmlspecialchars($p['user_email']) ?></p>
+              </td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars(ucfirst($p['paym_fee_type'])) ?></td>
+              <td class="px-5 py-3 font-medium text-gray-900"><?= peso($p['paym_amount']) ?></td>
+              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y g:i A', strtotime($p['paym_uploaded_at']))) ?></td>
+              <td class="px-5 py-3">
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$p['paym_status']] ?? 'bg-gray-100 text-gray-600' ?>">
+                  <?= htmlspecialchars(strtoupper($p['paym_status'])) ?>
+                </span>
+              </td>
+              <td class="px-5 py-3">
+                <div class="flex items-center justify-end gap-2 flex-wrap">
+                  <a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank"
+                     class="view-link border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"
+                     data-viewed-for="<?= $p['paym_id'] ?>">
+                    View Proof
+                  </a>
 
-          <div class="flex items-center gap-2 flex-wrap">
-            <a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank"
-               class="view-link border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"
-               data-viewed-for="<?= $p['paym_id'] ?>">
-              View Proof of Payment
-            </a>
-
-            <?php if ($p['paym_status'] === 'pending'): ?>
-              <form method="POST" class="verify-form inline">
-                <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
-                <input type="hidden" name="action" value="verify">
-                <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
-                <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
-                  class="action-btn bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                  Verify
-                </button>
-              </form>
-              <form method="POST" class="reject-form inline">
-                <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
-                <input type="hidden" name="action" value="reject">
-                <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
-                <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
-                  class="action-btn border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                  Reject
-                </button>
-              </form>
-              <span class="text-xs text-gray-400 hint-<?= $p['paym_id'] ?>">Click "View Proof" to unlock these actions.</span>
-            <?php endif; ?>
-          </div>
-        </div>
-      <?php endforeach; ?>
+                  <?php if ($p['paym_status'] === 'pending'): ?>
+                    <form method="POST" class="verify-form inline">
+                      <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
+                      <input type="hidden" name="action" value="verify">
+                      <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
+                      <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
+                        class="action-btn bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                        Verify
+                      </button>
+                    </form>
+                    <form method="POST" class="reject-form inline">
+                      <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
+                      <input type="hidden" name="action" value="reject">
+                      <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
+                      <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
+                        class="action-btn border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                        Reject
+                      </button>
+                    </form>
+                  <?php endif; ?>
+                </div>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
     </div>
   <?php endif; ?>
 </div>

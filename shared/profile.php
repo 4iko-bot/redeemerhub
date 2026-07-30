@@ -1,78 +1,59 @@
 <?php
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
+require_once __DIR__ . '/../includes/db.php';
 
-// Student profile data
-$studentProfileData = [
-  'name' => 'Juan Dela Cruz',
-  'accountType' => 'Student',
-  'accountId' => 'HRSK-02094',
-  'sections' => [
-    [
-      'title' => 'Personal Information',
-      'icon' => 'personal',
-      'fields' => [
-        ['label' => 'Id Number', 'value' => 'HRSK-02094'],
-        ['label' => 'Last Name', 'value' => 'Dela Cruz'],
-        ['label' => 'First Name', 'value' => 'Juan'],
-        ['label' => 'Middle Name', 'value' => ''],
-        ['label' => 'Birth Date', 'value' => 'September 19, 2010'],
-        ['label' => 'Sex', 'value' => 'Male'],
-        ['label' => 'Address', 'value' => 'Franville V Subd., Camarin, Caloocan'],
-        ['label' => 'Incoming Grade Level', 'value' => 'Grade 11'],
-        ['label' => 'LRN', 'value' => '136638150498'],
-        ['label' => 'Extension Name', 'value' => ''],
-        ['label' => 'Age', 'value' => '16'],
-        ['label' => 'Religion', 'value' => 'Roman Catholic'],
-        ['label' => 'Strand', 'value' => 'Technical Professional Track'],
-      ],
-    ],
-    [
-      'title' => 'Educational Background',
-      'icon' => 'education',
-      'fields' => [
-        ['label' => 'Last School Attended', 'value' => 'High School'],
-        ['label' => 'Address of School', 'value' => 'High School Caloocan City'],
-        ['label' => 'General Average', 'value' => '89'],
-        ['label' => 'Reasons for Leaving', 'value' => 'N/A'],
-      ],
-    ],
-    [
-      'title' => 'Family Background',
-      'icon' => 'family',
-      'fields' => [
-        ['label' => 'Father\'s Name', 'value' => 'Warren Dela Cruz'],
-        ['label' => 'Father\'s Occupation', 'value' => 'Cook'],
-        ['label' => 'Mother\'s Name', 'value' => 'Wendy Dela Cruz'],
-        ['label' => 'Mother\'s Occupation', 'value' => 'Office Staff'],
-        ['label' => 'Guardian\'s Name', 'value' => 'Wally Dela Cruz'],
-        ['label' => 'Relationship to Student', 'value' => 'Brother'],
-      ],
-    ],
-  ],
+$isStudent = ($loggedInUserRole === 'student');
+
+// ===== BASIC ACCOUNT INFO (every role has this) =====
+$userStmt = $pdo->prepare('SELECT * FROM users WHERE user_id = ?');
+$userStmt->execute([$loggedInUserId]);
+$user = $userStmt->fetch();
+
+$fullName = trim(($user['user_first_name'] ?? '') . ' ' . ($user['user_last_name'] ?? ''));
+
+// ===== STUDENT-ONLY: enrollment record + documents =====
+$enrec = null;
+$documents = [];
+
+if ($isStudent) {
+    $enrecStmt = $pdo->prepare('SELECT * FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
+    $enrecStmt->execute([$loggedInUserId]);
+    $enrec = $enrecStmt->fetch();
+
+    if ($enrec) {
+        $docStmt = $pdo->prepare('SELECT * FROM documents WHERE doc_user_id = ? ORDER BY doc_type');
+        $docStmt->execute([$loggedInUserId]);
+        $documents = $docStmt->fetchAll();
+    }
+}
+
+$docLabels = [
+    'birth-cert'   => 'Birth Certificate (PSA)',
+    'report-card'  => 'Report Card (Form 138)',
+    'good-moral'   => 'Certificate of Good Moral',
+    'esc-form'     => 'ESC Form',
+    'form-137'     => 'Form 137/SF 10',
+    'waiver'       => 'Waiver Request of Document',
 ];
 
-// SVG paths for section icons
-$iconPaths = [
-  'personal' => '<circle cx="12" cy="8" r="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 21v-1a7 7 0 0 1 14 0v1" stroke-linecap="round" stroke-linejoin="round" />',
-  'education' => '<path d="M12 3 1 8l11 5 9-4.09V17h2V8L12 3Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M5 10.18v4.63c0 1.5 3.13 3.19 7 3.19s7-1.69 7-3.19v-4.63" stroke-linecap="round" stroke-linejoin="round" />',
-  'family' => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round" /><circle cx="12" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" />',
-  'work' => '<rect x="2" y="7" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" stroke-linecap="round" stroke-linejoin="round" />',
-  'account' => '<rect x="3" y="4" width="18" height="18" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M16 2v4M8 2v4M3 10h18" stroke-linecap="round" stroke-linejoin="round" />',
-];
+function val($v) {
+    return ($v !== null && $v !== '') ? htmlspecialchars($v) : '—';
+}
 
 ob_start();
 ?>
-
 <div class="p-6 md:p-8 max-w-5xl w-full mx-auto">
-  <!-- Header Card -->
+  <!-- ===== HEADER CARD (same for every role) ===== -->
   <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6 flex items-center justify-between gap-4 flex-wrap">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900"><?= htmlspecialchars($studentProfileData['name']) ?></h1>
+      <h1 class="text-2xl font-bold text-gray-900"><?= htmlspecialchars($fullName ?: 'User') ?></h1>
       <p class="text-sm text-gray-500 mt-1">
-        Account Type: <span class="font-medium text-gray-700"><?= htmlspecialchars($studentProfileData['accountType']) ?></span>
-        {" · "}
-        Account ID: <span class="font-medium text-gray-700"><?= htmlspecialchars($studentProfileData['accountId']) ?></span>
+        Account Type: <span class="font-medium text-gray-700"><?= htmlspecialchars(ucfirst($loggedInUserRole)) ?></span>
+        · Email: <span class="font-medium text-gray-700"><?= htmlspecialchars($user['user_email'] ?? '—') ?></span>
+        <?php if (!empty($user['user_phone'])): ?>
+          · Phone: <span class="font-medium text-gray-700"><?= htmlspecialchars($user['user_phone']) ?></span>
+        <?php endif; ?>
       </p>
     </div>
     <button class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">
@@ -80,30 +61,128 @@ ob_start();
     </button>
   </div>
 
-  <!-- Section Cards Grid -->
-  <div class="grid md:grid-cols-2 gap-6">
-    <?php foreach ($studentProfileData['sections'] as $section): ?>
-      <div class="bg-card border border-gray-200 rounded-xl p-8">
-        <h2 class="text-xl font-bold text-gray-900 mb-5 flex items-center gap-2">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-primary">
-            <?= $iconPaths[$section['icon']] ?? '' ?>
-          </svg>
-          <?= htmlspecialchars($section['title']) ?>
-        </h2>
-        <div class="space-y-4">
-          <?php foreach ($section['fields'] as $field): ?>
-            <div class="flex items-start justify-between gap-4 text-sm border-b border-gray-100 pb-3 last:border-0 last:pb-0">
-              <span class="text-gray-500 shrink-0"><?= htmlspecialchars($field['label']) ?>:</span>
-              <span class="text-gray-900 font-medium text-right">
-                <?= !empty($field['value']) ? htmlspecialchars($field['value']) : '—' ?>
+  <?php if (!$isStudent): ?>
+    <!-- ===== STAFF: no enrollment data exists, nothing more to show ===== -->
+    <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
+      <p class="text-sm text-gray-500">No additional profile details for staff accounts.</p>
+    </div>
+
+  <?php elseif (!$enrec): ?>
+    <!-- ===== STUDENT who hasn't filled out My Enrollment yet ===== -->
+    <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
+      <p class="text-sm text-gray-500">
+        No enrollment information on file yet.
+        <a href="../student/enrollment.php" class="text-primary hover:underline">Complete your enrollment form</a> to see it here.
+      </p>
+    </div>
+
+  <?php else: ?>
+    <!-- ===== STUDENT: tabbed Personal / Educational / Family ===== -->
+    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
+      <!-- Tab buttons -->
+      <div class="flex flex-wrap gap-2 mb-6 border-b border-gray-200 pb-4">
+        <button type="button" class="profile-tab-btn active-tab bg-primary text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors" data-tab="personal">
+          Personal Information
+        </button>
+        <button type="button" class="profile-tab-btn bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors" data-tab="education">
+          Educational Background
+        </button>
+        <button type="button" class="profile-tab-btn bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors" data-tab="family">
+          Family Background
+        </button>
+      </div>
+
+      <!-- Personal Information -->
+      <div class="profile-tab-panel" data-panel="personal">
+        <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Student Number:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_student_number']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">LRN:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_lrn']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Last Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_last_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">First Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_first_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Middle Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_middle_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Extension Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_extension_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Birth Date:</span><span class="text-gray-900 font-medium text-right"><?= $enrec['enrec_birth_date'] ? htmlspecialchars(date('F j, Y', strtotime($enrec['enrec_birth_date']))) : '—' ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Sex:</span><span class="text-gray-900 font-medium text-right"><?= val(ucfirst($enrec['enrec_sex'] ?? '')) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Religion:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_religion']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Grade Level:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_grade_level']) ?></span></div>
+          <?php if (!empty($enrec['enrec_strand'])): ?>
+            <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Strand:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_strand']) ?></span></div>
+          <?php endif; ?>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3 md:col-span-2"><span class="text-gray-500">Address:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_address']) ?></span></div>
+        </div>
+      </div>
+
+      <!-- Educational Background -->
+      <div class="profile-tab-panel hidden" data-panel="education">
+        <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3 md:col-span-2"><span class="text-gray-500">Last School Attended:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_last_school_attended']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3 md:col-span-2"><span class="text-gray-500">Address of School:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_school_address']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">General Average:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_general_average']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3 md:col-span-2"><span class="text-gray-500">Reasons for Leaving:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_reasons_for_leaving']) ?></span></div>
+        </div>
+      </div>
+
+      <!-- Family Background -->
+      <div class="profile-tab-panel hidden" data-panel="family">
+        <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Father's Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_father_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Father's Occupation:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_father_occupation']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Mother's Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_mother_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Mother's Occupation:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_mother_occupation']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Guardian's Name:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_guardian_name']) ?></span></div>
+          <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-3"><span class="text-gray-500">Relationship to Student:</span><span class="text-gray-900 font-medium text-right"><?= val($enrec['enrec_guardian_relationship']) ?></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== UPLOADED DOCUMENTS (students only) ===== -->
+    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+      <h2 class="text-xl font-bold text-gray-900 mb-5">Uploaded Documents</h2>
+      <?php if (empty($documents)): ?>
+        <p class="text-sm text-gray-500">
+          No documents uploaded yet. <a href="../student/requirements.php" class="text-primary hover:underline">Go to Requirements</a> to upload.
+        </p>
+      <?php else: ?>
+        <div class="space-y-3">
+          <?php foreach ($documents as $doc): ?>
+            <div class="border border-gray-200 rounded-lg px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+              <span class="text-sm font-medium text-gray-700">
+                <?= htmlspecialchars($docLabels[$doc['doc_type']] ?? ucwords(str_replace('-', ' ', $doc['doc_type']))) ?>
               </span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-md <?= $doc['doc_status'] === 'uploaded' ? 'bg-status-green-bg text-status-green-text' : 'bg-status-red-bg text-status-red-text' ?>">
+                  <?= htmlspecialchars(strtoupper($doc['doc_status'])) ?>
+                </span>
+                <?php if ($doc['doc_status'] === 'uploaded' && $doc['doc_file_path']): ?>
+                  <a href="<?= htmlspecialchars($doc['doc_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">View</a>
+                <?php endif; ?>
+              </div>
             </div>
           <?php endforeach; ?>
         </div>
-      </div>
-    <?php endforeach; ?>
-  </div>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
 </div>
+
+<script>
+  document.querySelectorAll('.profile-tab-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const target = this.dataset.tab;
+
+      document.querySelectorAll('.profile-tab-btn').forEach(function (b) {
+        b.classList.remove('bg-primary', 'text-white', 'active-tab');
+        b.classList.add('bg-white', 'border', 'border-gray-300', 'text-gray-700');
+      });
+      this.classList.remove('bg-white', 'border', 'border-gray-300', 'text-gray-700');
+      this.classList.add('bg-primary', 'text-white', 'active-tab');
+
+      document.querySelectorAll('.profile-tab-panel').forEach(function (panel) {
+        panel.classList.toggle('hidden', panel.dataset.panel !== target);
+      });
+    });
+  });
+</script>
 
 <?php
 $pageContent = ob_get_clean();
@@ -111,11 +190,8 @@ $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
     'pageTitle' => 'My Profile — enrollero',
-    'sectionLabel' => 'Student',
     'userName' => $loggedInUserName,
-    'userRole' => ucfirst($loggedInUserRole),
-    'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',
 ]);
 ?>

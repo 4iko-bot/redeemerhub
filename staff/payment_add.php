@@ -63,11 +63,6 @@ ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
-    <nav class="flex items-center gap-1.5 text-sm text-gray-500 mb-3">
-      <a href="payment_transactions.php" class="hover:text-gray-700 transition-colors">Payment Transactions</a>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      <span class="text-gray-900 font-medium">Add Payment</span>
-    </nav>
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Add Payment Transaction</h1>
     <p class="text-gray-500 text-sm md:text-base">Log a payment received in person (cash, check, or manual bank/e-wallet entry).</p>
   </div>
@@ -207,5 +202,9 @@ render_shell([
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',
+    'breadcrumbs' => [
+        ['label' => 'Payment Transactions', 'href' => 'payment_transactions.php'],
+        ['label' => 'Add Payment'],
+    ],
 ]);
 ?>

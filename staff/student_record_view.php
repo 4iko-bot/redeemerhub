@@ -77,11 +77,6 @@ ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
-    <nav class="flex items-center gap-1.5 text-sm text-gray-500 mb-3">
-      <a href="<?= htmlspecialchars($backHref) ?>" class="hover:text-gray-700 transition-colors"><?= htmlspecialchars($backLabel) ?></a>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      <span class="text-gray-900 font-medium"><?= htmlspecialchars($student['enrec_first_name'] . ' ' . $student['enrec_last_name']) ?></span>
-    </nav>
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
         <h1 class="text-2xl font-bold text-gray-900 mb-2">
@@ -234,5 +229,9 @@ render_shell([
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',
+    'breadcrumbs' => [
+        ['label' => $backLabel, 'href' => $backHref],
+        ['label' => $student['enrec_first_name'] . ' ' . $student['enrec_last_name']],
+    ],
 ]);
 ?>

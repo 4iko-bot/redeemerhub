@@ -1,5 +1,5 @@
 <?php
-// index.php - Homepage
+// index.php - Homepage meoew
 ?>
 <!DOCTYPE html>
 <html lang="en" class="h-full antialiased">

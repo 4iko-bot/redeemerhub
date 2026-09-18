@@ -1,6 +1,6 @@
 <?php
 // includes/enrollment_progress.php - used in student pages
-
+die('THIS IS THE FILE BEING LOADED — TEST MARKER');
 const ENROLLMENT_REQUIRED_DOC_TYPES = ['birth-cert', 'report-card', 'good-moral', 'esc-form', 'form-137'];
 
 function get_enrollment_current_step(PDO $pdo, int $userId): int {

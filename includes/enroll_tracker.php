@@ -14,7 +14,7 @@ function get_enrollment_current_step(PDO $pdo, int $userId): int {
     }
 
     // Check if every REQUIRED document has actually been uploaded.
-    $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM documents WHERE doc_user_id = ?');
+    $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM required_documents WHERE doc_user_id = ?');
     $docStmt->execute([$userId]);
     $uploaded = [];
     foreach ($docStmt->fetchAll() as $row) {

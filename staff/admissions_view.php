@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 }
 
 // ===== THIS STUDENT'S UPLOADED DOCUMENTS =====
-$docsStmt = $pdo->prepare('SELECT * FROM documents WHERE doc_user_id = ? ORDER BY doc_type');
+$docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_user_id = ? ORDER BY doc_type');
 $docsStmt->execute([$app['enrec_user_id']]);
 $documents = $docsStmt->fetchAll();
 

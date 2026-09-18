@@ -22,7 +22,7 @@ if ($isStudent) {
     $enrec = $enrecStmt->fetch();
 
     if ($enrec) {
-        $docStmt = $pdo->prepare('SELECT * FROM documents WHERE doc_user_id = ? ORDER BY doc_type');
+        $docStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_user_id = ? ORDER BY doc_type');
         $docStmt->execute([$loggedInUserId]);
         $documents = $docStmt->fetchAll();
     }

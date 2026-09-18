@@ -55,7 +55,7 @@ $canUploadPayment = $currentStep >= 3;
 
 // Still check document completion separately, just for clearer banner
 // messaging about *why* payment might be locked.
-$docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM documents WHERE doc_user_id = ?');
+$docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM required_documents WHERE doc_user_id = ?');
 $docStmt->execute([$loggedInUserId]);
 $uploadedByType = [];
 foreach ($docStmt->fetchAll() as $row) {

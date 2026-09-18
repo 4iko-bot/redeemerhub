@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Upsert: if this user already has a row for this doc_type, update it;
         // otherwise insert a new one. Also delete the old file if replacing.
-        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
+        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM required_documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
         $existing->execute([$loggedInUserId, $docType]);
         $existingRow = $existing->fetch();
 
@@ -143,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'remove') {
-        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
+        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM required_documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
         $existing->execute([$loggedInUserId, $docType]);
         $existingRow = $existing->fetch();
 
@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     @unlink($oldFilePath);
                 }
             }
-            $delete = $pdo->prepare('DELETE FROM documents WHERE doc_id = ?');
+            $delete = $pdo->prepare('DELETE FROM required_documents WHERE doc_id = ?');
             $delete->execute([$existingRow['doc_id']]);
         }
 
@@ -174,7 +174,7 @@ $statusRow = $existingStmt->fetch();
 $registrationComplete = $statusRow && in_array($statusRow['enrec_status'], ['submitted', 'approved'], true);
 
 // ===== PULL THIS USER'S UPLOADED DOCS AND MERGE INTO CONFIG =====
-$docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM documents WHERE doc_user_id = ?');
+$docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM required_documents WHERE doc_user_id = ?');
 $docStmt->execute([$loggedInUserId]);
 $uploadedByType = [];
 foreach ($docStmt->fetchAll() as $row) {

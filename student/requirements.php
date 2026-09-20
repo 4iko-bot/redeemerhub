@@ -129,10 +129,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     @unlink($oldFilePath);
                 }
             }
-            $update = $pdo->prepare('UPDATE documents SET doc_status = ?, doc_file_path = ? WHERE doc_id = ?');
+            $update = $pdo->prepare('UPDATE required_documents SET doc_status = ?, doc_file_path = ? WHERE doc_id = ?');
             $update->execute(['uploaded', $relativePath, $existingRow['doc_id']]);
         } else {
-            $insert = $pdo->prepare('INSERT INTO documents (doc_user_id, doc_type, doc_status, doc_file_path) VALUES (?, ?, ?, ?)');
+            $insert = $pdo->prepare('INSERT INTO required_documents (doc_user_id, doc_type, doc_status, doc_file_path) VALUES (?, ?, ?, ?)');
             $insert->execute([$loggedInUserId, $docType, 'uploaded', $relativePath]);
         }
 

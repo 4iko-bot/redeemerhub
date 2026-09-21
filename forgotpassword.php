@@ -56,10 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   <?php include __DIR__ . '/includes/acc_leftpanel.php'; ?>
 
-  <!-- ===== RIGHT PANEL — FORGOT PASSWORD FORM ===== -->
+  <!--RIGHT PANEL — FORGOT PASSWORD FORM-->
   <div class="flex flex-col items-center justify-center px-10 md:px-16 py-12 bg-white">
     <div class="w-full max-w-lg">
-      <!-- ===== BACK BUTTON ===== -->
+      <!--BACK BUTTON-->
       <a
         href="login.php"
         class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-primary border border-gray-300 hover:border-primary hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors mb-6"
@@ -89,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <form class="space-y-5" method="POST" action="forgot_pw.php" novalidate>
-          <!-- ===== EMAIL FIELD ===== -->
+          <!--EMAIL FIELD-->
           <div>
             <label for="email" class="block text-sm font-medium text-gray-700 mb-1">
               Email Address
@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             >
           </div>
 
-          <!-- ===== SEND RESET LINK BUTTON ===== -->
+          <!--SEND RESET LINK BUTTON-->
           <button
             type="submit"
             class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors"
@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       <?php else: ?>
 
-        <!-- ===== SUCCESS STATE ===== -->
+        <!--SUCCESS STATE-->
         <div class="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center mb-5">
           <svg viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2" class="w-7 h-7">
             <path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" stroke-linecap="round" stroke-linejoin="round" />

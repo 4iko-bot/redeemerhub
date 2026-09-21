@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
 
-// ===== HANDLE SWITCH =====
+//HANDLE SWITCH =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['switch_to'])) {
     $targetId = (int) $_POST['switch_to'];
     if (set_active_student($pdo, $loggedInUserId, $targetId)) {

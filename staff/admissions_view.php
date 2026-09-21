@@ -22,7 +22,7 @@ if (!$app) {
     exit;
 }
 
-// ===== HANDLE APPROVE/REJECT FROM THIS PAGE TOO =====
+//HANDLE APPROVE/REJECT FROM THIS PAGE TOO =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
 
@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
-// ===== THIS ENROLLMENT'S UPLOADED DOCUMENTS =====
+//THIS ENROLLMENT'S UPLOADED DOCUMENTS =====
 $docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_enrollment_id = ? ORDER BY doc_type');
 $docsStmt->execute([$enrollmentId]);
 $documents = $docsStmt->fetchAll();
@@ -63,7 +63,7 @@ $statusStyles = [
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <!-- ===== HEADER CARD ===== -->
+  <!--HEADER CARD-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
@@ -86,7 +86,7 @@ ob_start();
     </div>
   <?php endif; ?>
 
-  <!-- ===== STUDENT INFORMATION ===== -->
+  <!--STUDENT INFORMATION-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
@@ -104,7 +104,7 @@ ob_start();
     </div>
   </div>
 
-  <!-- ===== SUBMITTED DOCUMENTS ===== -->
+  <!--SUBMITTED DOCUMENTS-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Submitted Documents</h2>
     <?php if (empty($documents)): ?>
@@ -127,7 +127,7 @@ ob_start();
     <?php endif; ?>
   </div>
 
-  <!-- ===== APPROVE/REJECT ACTIONS ===== -->
+  <!--APPROVE/REJECT ACTIONS-->
   <?php if ($app['enrollment_status'] === 'submitted'): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
       <label class="flex items-start gap-3 mb-5 cursor-pointer">

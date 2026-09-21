@@ -7,7 +7,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/school_year.php';
 $currentSy = get_current_school_year($pdo);
 
-// ===== FILTERS =====
+//FILTERS =====
 $search = trim($_GET['search'] ?? '');
 $statusFilter = $_GET['status'] ?? '';
 
@@ -41,7 +41,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $applications = $stmt->fetchAll();
 
-// ===== STATS (this school year only) =====
+//STATS (this school year only) =====
 $statsStmt = $pdo->prepare(
     "SELECT
         COUNT(*) AS total,
@@ -63,13 +63,13 @@ $statusStyles = [
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <!-- ===== HEADER CARD ===== -->
+  <!--HEADER CARD-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Applications Review</h1>
     <p class="text-gray-500 text-sm md:text-base">Review and manage student enrollment applications.</p>
   </div>
 
-  <!-- ===== STATS ===== -->
+  <!--STATS-->
   <div class="grid sm:grid-cols-4 gap-4 mb-6">
     <div class="bg-card border border-gray-200 rounded-xl p-5">
       <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL APPLICATIONS</p>
@@ -89,7 +89,7 @@ ob_start();
     </div>
   </div>
 
-  <!-- ===== FILTERS ===== -->
+  <!--FILTERS-->
   <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
     <div class="flex-1 min-w-[200px]">
       <label class="block text-xs font-medium text-gray-600 mb-1">Search by name or LRN</label>
@@ -110,7 +110,7 @@ ob_start();
     <?php endif; ?>
   </form>
 
-  <!-- ===== APPLICATIONS TABLE ===== -->
+  <!--APPLICATIONS TABLE-->
   <?php if (empty($applications)): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
       <p class="text-sm text-gray-500">No applications match your search.</p>

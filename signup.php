@@ -14,7 +14,6 @@ $values = [
     'firstName' => '',
     'lastName'  => '',
     'email'     => '',
-    'phone'     => '',
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -50,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (empty($errors)) {
         $stmt = $pdo->prepare(
-            'INSERT INTO users (user_role, user_first_name, user_last_name, user_email, user_phone, user_password)
+            'INSERT INTO users (user_role, user_first_name, user_last_name, user_email, user_password)
              VALUES (?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
@@ -58,7 +57,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $values['firstName'],
             $values['lastName'],
             $values['email'],
-            $values['phone'] !== '' ? $values['phone'] : null,
             password_hash($password, PASSWORD_DEFAULT),
         ]);
 
@@ -89,10 +87,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   <?php include __DIR__ . '/includes/acc_leftpanel.php'; ?>
 
-  <!-- ===== RIGHT PANEL — SIGNUP FORM ===== -->
+  <!--RIGHT PANEL — SIGNUP FORM-->
   <div class="flex flex-col items-center justify-center px-10 md:px-16 py-12 bg-white">
     <div class="w-full max-w-lg">
-      <!-- ===== BACK BUTTON ===== -->
+      <!--BACK BUTTON-->
       <a
         href="index.php"
         class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-primary border border-gray-300 hover:border-primary hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors mb-6"
@@ -118,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       <form class="space-y-5" method="POST" action="signup.php" novalidate>
 
-        <!-- ===== ROLE SELECTOR ===== -->
+        <!--ROLE SELECTOR-->
         <div class="mb-5">
           <label class="block text-sm font-medium text-gray-700 mb-2"> 
             I am a
@@ -150,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </div>
         </div>
 
-        <!-- ===== NAME FIELDS ===== -->
+        <!--NAME FIELDS-->
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label for="firstName" class="block text-sm font-medium text-gray-700 mb-1">
@@ -176,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </div>
         </div>
 
-        <!-- ===== EMAIL FIELD ===== -->
+        <!--EMAIL FIELD-->
         <div>
           <label for="email" class="block text-sm font-medium text-gray-700 mb-1">
             Email Address
@@ -189,20 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           >
         </div>
 
-        <!-- ===== PHONE FIELD ===== -->
-        <div>
-          <label for="phone" class="block text-sm font-medium text-gray-700 mb-1">
-            Phone Number
-          </label>
-          <input
-            id="phone" name="phone" type="tel"
-            value="<?= htmlspecialchars($values['phone']) ?>"
-            placeholder="09XXXXXXXXX"
-            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
-          >
-        </div>
-
-        <!-- ===== PASSWORD FIELD ===== -->
+        <!--PASSWORD FIELD-->
         <div>
           <label for="password" class="block text-sm font-medium text-gray-700 mb-1">
             Password
@@ -226,7 +211,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </div>
         </div>
 
-        <!-- ===== CONFIRM PASSWORD FIELD ===== -->
+        <!--CONFIRM PASSWORD FIELD-->
         <div>
           <label for="confirmPassword" class="block text-sm font-medium text-gray-700 mb-1">
             Confirm Password
@@ -250,7 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </div>
         </div>
 
-        <!-- ===== CREATE ACCOUNT BUTTON ===== -->
+        <!--CREATE ACCOUNT BUTTON-->
         <button
           type="submit"
           class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors"
@@ -273,7 +258,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </main>
 
 <script>
-  // ===== Role selector (replaces useState<"parent" | "student">) =====
+  // Role selector
   const roleInput = document.getElementById('role-input');
   const roleButtons = document.querySelectorAll('.role-btn');
 
@@ -298,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   paintRoleButtons(); // reflect a repopulated value after a validation error
 
-  // ===== Show/hide password toggles (replaces useState(showPassword)) =====
+  // Show/hide password toggles
   document.querySelectorAll('.toggle-password').forEach(function (toggleBtn) {
     const input = document.getElementById(toggleBtn.dataset.target);
     const eyeOpen = toggleBtn.querySelector('.eye-open');

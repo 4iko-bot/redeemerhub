@@ -21,7 +21,7 @@ function getLatestEnrollment(PDO $pdo, int $studentId) {
     return $stmt->fetch();
 }
 
-// ===== HANDLE STUDENT NUMBER + ENROLLMENT STATUS UPDATES =====
+//HANDLE STUDENT NUMBER + ENROLLMENT STATUS UPDATES =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $latestForUpdate = getLatestEnrollment($pdo, $studentId);
 
@@ -68,7 +68,7 @@ foreach ($gStmt->fetchAll() as $g) {
     $guardianRows[$g['guardian_relationship']] = $g;
 }
 
-// ===== DOCUMENTS (this student's most recent enrollment) =====
+//DOCUMENTS (this student's most recent enrollment) =====
 $documents = [];
 if ($enrollment) {
     $docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_enrollment_id = ? ORDER BY doc_type');
@@ -76,7 +76,7 @@ if ($enrollment) {
     $documents = $docsStmt->fetchAll();
 }
 
-// ===== LATEST TUITION PAYMENT (for reference) =====
+//LATEST TUITION PAYMENT (for reference) =====
 $latestPayment = null;
 if ($enrollment) {
     $payStmt = $pdo->prepare(
@@ -160,7 +160,7 @@ ob_start();
     </div>
   <?php endif; ?>
 
-  <!-- ===== ENROLLMENT STATUS MANAGEMENT ===== -->
+  <!--ENROLLMENT STATUS MANAGEMENT-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-4">Enrollment Status</h2>
     <?php if ($student['enrec_status'] !== 'approved'): ?>
@@ -186,7 +186,7 @@ ob_start();
     <?php endif; ?>
   </div>
 
-  <!-- ===== STUDENT NUMBER ===== -->
+  <!--STUDENT NUMBER-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-3">Student Number</h2>
     <form method="POST" class="flex gap-3">
@@ -195,7 +195,7 @@ ob_start();
     </form>
   </div>
 
-  <!-- ===== STUDENT INFORMATION ===== -->
+  <!--STUDENT INFORMATION-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
@@ -213,7 +213,7 @@ ob_start();
     </div>
   </div>
 
-  <!-- ===== EDUCATIONAL BACKGROUND ===== -->
+  <!--EDUCATIONAL BACKGROUND-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Educational Background</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
@@ -226,7 +226,7 @@ ob_start();
     </div>
   </div>
 
-  <!-- ===== FAMILY BACKGROUND ===== -->
+  <!--FAMILY BACKGROUND-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Family Background</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
@@ -239,7 +239,7 @@ ob_start();
     </div>
   </div>
 
-  <!-- ===== SUBMITTED DOCUMENTS ===== -->
+  <!--SUBMITTED DOCUMENTS-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Submitted Documents</h2>
     <?php if (empty($documents)): ?>
@@ -260,7 +260,7 @@ ob_start();
     <?php endif; ?>
   </div>
 
-  <!-- ===== PAYMENT REFERENCE ===== -->
+  <!--PAYMENT REFERENCE-->
   <div class="bg-card border border-gray-200 rounded-xl p-8">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Latest Tuition Payment</h2>
     <?php if (!$latestPayment): ?>

@@ -7,7 +7,7 @@ require_once __DIR__ . '/../includes/school_year.php';
 
 $isStaffAccount = ($loggedInAccountType === 'staff');
 
-// ===== BASIC ACCOUNT INFO =====
+//BASIC ACCOUNT INFO =====
 if ($isStaffAccount) {
     $userStmt = $pdo->prepare('SELECT staff_first_name AS user_first_name, staff_last_name AS user_last_name, staff_email AS user_email, NULL AS user_phone FROM staff WHERE staff_id = ?');
 } else {
@@ -18,7 +18,7 @@ $user = $userStmt->fetch();
 
 $fullName = trim(($user['user_first_name'] ?? '') . ' ' . ($user['user_last_name'] ?? ''));
 
-// ===== ACTIVE CHILD (parent/student accounts only): profile, enrollment, guardians, documents =====
+//ACTIVE CHILD (parent/student accounts only): profile, enrollment, guardians, documents =====
 $currentSy = get_current_school_year($pdo);
 $activeStudentId = $isStaffAccount ? null : get_active_student_id();
 $student = null;
@@ -66,7 +66,7 @@ function val($v) {
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-5xl w-full mx-auto">
-  <!-- ===== ACCOUNT HEADER (the logged-in parent/student) ===== -->
+  <!--ACCOUNT HEADER (the logged-in parent/student)-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6 flex items-center justify-between gap-4 flex-wrap">
     <div>
       <h1 class="text-2xl font-bold text-gray-900"><?= htmlspecialchars($fullName ?: 'User') ?></h1>
@@ -109,7 +109,7 @@ ob_start();
       </div>
     </div>
 
-    <!-- ===== TABBED Personal / Educational / Family ===== -->
+    <!--TABBED Personal / Educational / Family-->
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
       <div class="flex flex-wrap gap-2 mb-6 border-b border-gray-200 pb-4">
         <button type="button" class="profile-tab-btn active-tab bg-primary text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors" data-tab="personal">
@@ -170,7 +170,7 @@ ob_start();
       </div>
     </div>
 
-    <!-- ===== UPLOADED DOCUMENTS (for this child's current-year enrollment) ===== -->
+    <!--UPLOADED DOCUMENTS (for this child's current-year enrollment)-->
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
       <h2 class="text-xl font-bold text-gray-900 mb-5">Uploaded Documents</h2>
       <?php if (empty($documents)): ?>

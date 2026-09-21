@@ -16,7 +16,7 @@ $categoryStyles = [
 
 $message = '';
 
-// ===== HANDLE CREATE / UPDATE / DELETE / PIN — STAFF ONLY =====
+//HANDLE CREATE / UPDATE / DELETE / PIN — STAFF ONLY =====
 if ($isStaff && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
@@ -61,7 +61,7 @@ if ($isStaff && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// ===== LOAD ANNOUNCEMENTS =====
+//LOAD ANNOUNCEMENTS =====
 // Staff see everything (so they can manage posts meant for any audience).
 // Students only see posts meant for 'students' or 'everyone'.
 if ($isStaff) {
@@ -186,7 +186,7 @@ ob_start();
 </div>
 
 <?php if ($isStaff): ?>
-<!-- ===== CREATE/EDIT MODAL — STAFF ONLY ===== -->
+<!--CREATE/EDIT MODAL — STAFF ONLY-->
 <div id="announceModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
   <div class="bg-white rounded-xl w-full max-w-lg p-6">
     <div class="flex items-start justify-between mb-4">

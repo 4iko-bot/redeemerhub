@@ -36,8 +36,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($emailValue === '' || $password === '') {
         $errors[] = 'Please enter both your email and password.';
     } else {
-        // Staff and parent/student accounts now live in separate tables —
-        // try the parent/student table first, then staff.
         $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_last_name, user_role, user_password FROM users WHERE user_email = ? LIMIT 1');
         $stmt->execute([$emailValue]);
         $account = $stmt->fetch();
@@ -68,10 +66,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_last_name'] = $account['user_last_name'];
 
             if ($accountType === 'user') {
-                // Resolve which child this account should land on. If there's
-                // exactly one, pick it automatically; if there are zero or
-                // several, leave it unset so enrollment.php prompts the
-                // switcher/"add a child" flow instead of guessing.
                 $linked = get_linked_students($pdo, (int) $account['user_id']);
                 $_SESSION['active_student_id'] = count($linked) === 1 ? (int) $linked[0]['student_id'] : null;
             }
@@ -96,10 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   <?php include __DIR__ . '/includes/acc_leftpanel.php'; ?>
 
-  <!-- ===== RIGHT PANEL — LOGIN FORM ===== -->
+  <!--RIGHT PANEL — LOGIN FORM-->
   <div class="flex flex-col items-center justify-center px-10 md:px-16 py-12 bg-white">
     <div class="w-full max-w-lg">
-      <!-- ===== BACK BUTTON ===== -->
+      <!--BACK BUTTON-->
       <a
         href="index.php"
         class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-primary border border-gray-300 hover:border-primary hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors mb-6"
@@ -127,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <?php endif; ?>
 
       <form class="space-y-5" method="POST" action="login.php" novalidate>
-        <!-- ===== EMAIL FIELD ===== -->
+        <!--EMAIL FIELD-->
         <div>
           <label for="email" class="block text-sm font-medium text-gray-700 mb-1">
             Email Address
@@ -143,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           >
         </div>
 
-        <!-- ===== PASSWORD FIELD ===== -->
+        <!--PASSWORD FIELD-->
         <div>
           <label for="password" class="block text-sm font-medium text-gray-700 mb-1">
             Password
@@ -175,14 +169,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </div>
         </div>
 
-        <!-- ===== FORGOT PASSWORD LINK ===== -->
+        <!--FORGOT PASSWORD LINK-->
         <div class="text-right">
           <a href="forgot_password.php" class="text-sm text-primary hover:underline">
             Forgot Password?
           </a>
         </div>
 
-        <!-- ===== SIGN IN BUTTON ===== -->
+        <!--SIGN IN BUTTON-->
         <button
           type="submit"
           class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors"
@@ -191,14 +185,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </button>
       </form>
 
-      <!-- ===== DIVIDER ===== -->
+      <!--DIVIDER-->
       <div class="flex items-center gap-3 my-6">
         <div class="flex-1 h-px bg-gray-200"></div>
         <span class="text-sm text-gray-400">or</span>
         <div class="flex-1 h-px bg-gray-200"></div>
       </div>
 
-      <!-- ===== CREATE ACCOUNT BUTTON ===== -->
+      <!--CREATE ACCOUNT BUTTON-->
       <a href="signup.php" class="block w-full text-center border border-primary text-primary hover:bg-blue-50 font-medium py-2.5 rounded-lg transition-colors">
         Create New Account
       </a>
@@ -211,8 +205,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 </main>
 
+<!--PASSWORD TOGGLE-->
 <script>
-  // Replaces the React useState(showPassword) toggle.
   const toggleBtn = document.getElementById('toggle-password');
   const passwordInput = document.getElementById('password');
   const eyeOpen = toggleBtn.querySelector('.eye-open');

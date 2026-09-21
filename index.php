@@ -67,7 +67,7 @@
 
 <main class="min-h-screen bg-page">
 
-  <!-- ===== TOP NAV ===== -->
+  <!--TOP NAV-->
   <header class="flex items-center justify-between px-6 md:px-12 py-4 border-b-2 border-primary/40 bg-white">
     <div class="flex items-center gap-2">
       <!-- TODO: replace with actual school logo, e.g. /images/logo.png -->
@@ -86,7 +86,7 @@
     </a>
   </header>
 
-  <!-- ===== HERO SECTION ===== -->
+  <!--HERO SECTION-->
   <section class="px-6 md:px-12 py-10 md:py-14">
     <div class="max-w-6xl mx-auto grid md:grid-cols-2 gap-10 items-stretch">
       <!-- Left: text content -->
@@ -129,7 +129,7 @@
     </div>
   </section>
 
-  <!-- ===== HOW ENROLLMENT WORKS + WHAT WE OFFER (one continuous gradient) ===== -->
+  <!--HOW ENROLLMENT WORKS + WHAT WE OFFER (one continuous gradient)-->
   <section id="how-it-works" class="bg-gradient-to-b from-[#2E6BB0] via-[#1E5FA8] to-[#0d3a75] py-16 px-6 md:px-12">
     <div class="max-w-6xl mx-auto">
       <h2 class="text-2xl md:text-3xl font-bold text-white text-center mb-10">
@@ -233,7 +233,7 @@
     </div>
   </section>
 
-  <!-- ===== READY TO GET STARTED ===== -->
+  <!--READY TO GET STARTED-->
   <section class="py-20 px-6 md:px-12 text-center">
     <div class="inline-flex items-center gap-2 mb-5 rounded-md bg-forest/10 px-3 py-1.5">
       <span class="w-1.5 h-1.5 rounded-full bg-forest"></span>
@@ -263,7 +263,7 @@
     </p>
   </section>
 
-  <!-- ===== FOOTER ===== -->
+  <!--FOOTER-->
   <footer class="bg-[#0d3a75] text-gray-300 px-6 md:px-12 py-6">
     <div class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-[1.4fr_2fr] gap-3 md:gap-6 items-center text-sm text-center md:text-left">
 

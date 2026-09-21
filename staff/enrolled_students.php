@@ -35,7 +35,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $students = $stmt->fetchAll();
 
-// ===== STATS BY GRADE BAND (this school year) =====
+//STATS BY GRADE BAND (this school year) =====
 $statsStmt = $pdo->prepare(
     "SELECT
         COUNT(*) AS total,

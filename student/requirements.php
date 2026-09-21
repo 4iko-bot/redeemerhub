@@ -26,7 +26,7 @@ $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_
 $enrollStmt->execute([$studentId, $currentSy['sy_id']]);
 $enrollment = $enrollStmt->fetch();
 
-// ===== DOCUMENT DEFINITIONS =====
+//DOCUMENT DEFINITIONS =====
 $docConfig = [
     'birth-cert' => ['title' => 'Birth Certificate (PSA)', 'description' => 'Original PSA-issued birth certificate', 'status' => 'required'],
     'report-card' => ['title' => 'Report Card (Form 138)', 'description' => 'Latest report card from previous school', 'status' => 'required'],
@@ -58,7 +58,7 @@ $steps = [
   ['label' => 'Confirmation'],
 ];
 
-// ===== INLINE UPLOAD / REMOVE HANDLING =====
+//INLINE UPLOAD / REMOVE HANDLING =====
 $uploadDir = __DIR__ . '/../uploads/documents/';
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0755, true);
@@ -159,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $registrationComplete = $enrollment && in_array($enrollment['enrollment_status'], ['submitted', 'approved'], true);
 
-// ===== THIS CHILD'S UPLOADED DOCS FOR THIS ENROLLMENT =====
+//THIS CHILD'S UPLOADED DOCS FOR THIS ENROLLMENT =====
 $uploadedByType = [];
 if ($enrollment) {
     $docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM required_documents WHERE doc_enrollment_id = ?');

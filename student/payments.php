@@ -95,7 +95,7 @@ $activePlan = [
     ],
 ];
 
-// ===== PULL THIS CHILD'S PAYMENT RECORDS BY INSTALLMENT KEY =====
+//PULL THIS CHILD'S PAYMENT RECORDS BY INSTALLMENT KEY =====
 $paymentsByType = [];
 if ($enrollmentId) {
     $paymentsStmt = $pdo->prepare('SELECT * FROM payments WHERE paym_enrollment_id = ? ORDER BY paym_uploaded_at DESC');

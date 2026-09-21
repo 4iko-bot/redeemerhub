@@ -53,7 +53,7 @@ function upsertGuardian(PDO $pdo, int $studentId, string $relationship, ?string 
 
 $currentSy = get_current_school_year($pdo);
 
-// ===== WHICH CHILD ARE WE WORKING ON? =====
+//WHICH CHILD ARE WE WORKING ON? =====
 $newChildMode = isset($_GET['new']);
 $studentId = null;
 $student = null;
@@ -90,7 +90,7 @@ if (!$newChildMode) {
     }
 }
 
-// ===== FIELD DEFAULTS: existing record first =====
+//FIELD DEFAULTS: existing record first =====
 $formData = [
   'lrn'                   => $student['student_lrn'] ?? '',
   'lastName'              => $student['student_last_name'] ?? '',
@@ -121,7 +121,7 @@ $formData = [
 $errors = [];
 $saved = false;
 
-// ===== HANDLE FORM SUBMISSION =====
+//HANDLE FORM SUBMISSION =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($formData as $key => $_) {
         if (isset($_POST[$key])) {

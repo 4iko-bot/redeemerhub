@@ -4,7 +4,7 @@
 // Just define $allowedRoles = ['admissions']; BEFORE requiring staff_auth_check.php.
 
 if (!empty($allowedRoles) && !in_array($loggedInUserRole, $allowedRoles, true)) {
-    require_once __DIR__ . '/role_home.php';
+    require_once __DIR__ . '/role_path.php';
     header('Location: ../' . role_home_path($loggedInUserRole));
     exit;
 }

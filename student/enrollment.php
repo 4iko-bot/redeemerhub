@@ -3,6 +3,8 @@ require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/enroll_tracker.php';
+require_once __DIR__ . '/../includes/student_context.php';
+require_once __DIR__ . '/../includes/school_year.php';
 
 $steps = [
   ['label' => 'Registration Form'],
@@ -27,37 +29,93 @@ function calculateAge($birthDateStr) {
   return $age >= 0 ? $age : null;
 }
 
-// ===== LOAD ANY EXISTING RECORD FOR THIS STUDENT =====
-$existingStmt = $pdo->prepare('SELECT * FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
-$existingStmt->execute([$loggedInUserId]);
-$existingRecord = $existingStmt->fetch();
+// Saves or clears one guardian row (father/mother/guardian) for a student.
+function upsertGuardian(PDO $pdo, int $studentId, string $relationship, ?string $name, ?string $occupation, ?string $contact): void {
+    $existing = $pdo->prepare('SELECT guardian_id FROM guardians WHERE guardian_student_id = ? AND guardian_relationship = ?');
+    $existing->execute([$studentId, $relationship]);
+    $row = $existing->fetch();
 
-// ===== FIELD DEFAULTS: existing record first, then session name as fallback =====
+    if ($name === null && $occupation === null && $contact === null) {
+        if ($row) {
+            $pdo->prepare('DELETE FROM guardians WHERE guardian_id = ?')->execute([$row['guardian_id']]);
+        }
+        return;
+    }
+
+    if ($row) {
+        $pdo->prepare('UPDATE guardians SET guardian_name = ?, guardian_occupation = ?, guardian_contact = ? WHERE guardian_id = ?')
+            ->execute([$name, $occupation, $contact, $row['guardian_id']]);
+    } else {
+        $pdo->prepare('INSERT INTO guardians (guardian_student_id, guardian_relationship, guardian_name, guardian_occupation, guardian_contact) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$studentId, $relationship, $name, $occupation, $contact]);
+    }
+}
+
+$currentSy = get_current_school_year($pdo);
+
+// ===== WHICH CHILD ARE WE WORKING ON? =====
+$newChildMode = isset($_GET['new']);
+$studentId = null;
+$student = null;
+$enrollment = null;
+$guardianRows = ['father' => null, 'mother' => null, 'guardian' => null];
+
+if (!$newChildMode) {
+    $studentId = get_active_student_id();
+    if (!$studentId) {
+        // Nobody selected yet (fresh signup, or an account with 0 or several
+        // children and no active choice) — send them to pick one or add one.
+        header('Location: select_student.php');
+        exit;
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
+    $stmt->execute([$studentId]);
+    $student = $stmt->fetch();
+
+    if (!$student) {
+        clear_active_student();
+        header('Location: select_student.php');
+        exit;
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
+    $stmt->execute([$studentId, $currentSy['sy_id']]);
+    $enrollment = $stmt->fetch();
+
+    $gStmt = $pdo->prepare('SELECT * FROM guardians WHERE guardian_student_id = ?');
+    $gStmt->execute([$studentId]);
+    foreach ($gStmt->fetchAll() as $g) {
+        $guardianRows[$g['guardian_relationship']] = $g;
+    }
+}
+
+// ===== FIELD DEFAULTS: existing record first =====
 $formData = [
-  'lrn'                   => $existingRecord['enrec_lrn'] ?? '',
-  'lastName'              => $existingRecord['enrec_last_name'] ?? $loggedInUserLastName,
-  'firstName'             => $existingRecord['enrec_first_name'] ?? $loggedInUserName,
-  'middleName'            => $existingRecord['enrec_middle_name'] ?? '',
-  'extensionName'         => $existingRecord['enrec_extension_name'] ?? '',
-  'birthDate'             => $existingRecord['enrec_birth_date'] ?? '',
-  'sex'                   => $existingRecord['enrec_sex'] ?? '',
-  'religion'              => $existingRecord['enrec_religion'] ?? '',
-  'address'               => $existingRecord['enrec_address'] ?? '',
-  'gradeLevel'            => $existingRecord['enrec_grade_level'] ?? '',
-  'strand'                => $existingRecord['enrec_strand'] ?? '',
-  'lastSchool'            => $existingRecord['enrec_last_school_attended'] ?? '',
-  'schoolAddress'         => $existingRecord['enrec_school_address'] ?? '',
-  'generalAverage'        => $existingRecord['enrec_general_average'] ?? '',
-  'reasonsForLeaving'     => $existingRecord['enrec_reasons_for_leaving'] ?? '',
-  'fatherName'            => $existingRecord['enrec_father_name'] ?? '',
-  'fatherOccupation'      => $existingRecord['enrec_father_occupation'] ?? '',
-  'fatherContact'         => $existingRecord['enrec_father_contact'] ?? '',
-  'motherName'            => $existingRecord['enrec_mother_name'] ?? '',
-  'motherOccupation'      => $existingRecord['enrec_mother_occupation'] ?? '',
-  'motherContact'         => $existingRecord['enrec_mother_contact'] ?? '',
-  'guardianName'          => $existingRecord['enrec_guardian_name'] ?? '',
-  'guardianContact'       => $existingRecord['enrec_guardian_contact'] ?? '',
-  'guardianRelationship'  => $existingRecord['enrec_guardian_relationship'] ?? '',
+  'lrn'                   => $student['student_lrn'] ?? '',
+  'lastName'              => $student['student_last_name'] ?? '',
+  'firstName'             => $student['student_first_name'] ?? '',
+  'middleName'            => $student['student_middle_name'] ?? '',
+  'extensionName'         => $student['student_extension_name'] ?? '',
+  'birthDate'             => $student['student_birth_date'] ?? '',
+  'sex'                   => $student['student_sex'] ?? '',
+  'religion'              => $student['student_religion'] ?? '',
+  'address'               => $student['student_address'] ?? '',
+  'gradeLevel'            => $enrollment['enrollment_grade_level'] ?? '',
+  'strand'                => $enrollment['enrollment_strand'] ?? '',
+  'lastSchool'            => $enrollment['enrollment_last_school_attended'] ?? '',
+  'schoolAddress'         => $enrollment['enrollment_school_address'] ?? '',
+  'generalAverage'        => $enrollment['enrollment_general_average'] ?? '',
+  'reasonsForLeaving'     => $enrollment['enrollment_reasons_for_leaving'] ?? '',
+  'fatherName'            => $guardianRows['father']['guardian_name'] ?? '',
+  'fatherOccupation'      => $guardianRows['father']['guardian_occupation'] ?? '',
+  'fatherContact'         => $guardianRows['father']['guardian_contact'] ?? '',
+  'motherName'            => $guardianRows['mother']['guardian_name'] ?? '',
+  'motherOccupation'      => $guardianRows['mother']['guardian_occupation'] ?? '',
+  'motherContact'         => $guardianRows['mother']['guardian_contact'] ?? '',
+  'guardianName'          => $guardianRows['guardian']['guardian_name'] ?? '',
+  'guardianContact'       => $guardianRows['guardian']['guardian_contact'] ?? '',
+  'guardianRelationship'  => '',
 ];
 
 $errors = [];
@@ -65,18 +123,12 @@ $saved = false;
 
 // ===== HANDLE FORM SUBMISSION =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Overlay whatever was actually submitted (covers both the grade-level
-    // auto-submit and a real Save Record click) so nothing typed gets lost.
     foreach ($formData as $key => $_) {
         if (isset($_POST[$key])) {
             $formData[$key] = trim($_POST[$key]);
         }
     }
 
-    // Only actually save to the database if the real "Save Record" button
-    // was clicked — the grade-level dropdown's onchange also submits the
-    // form (to refresh the Strand field), but that submit has no
-    // 'save_record' key since it's triggered via JS, not a button click.
     if (isset($_POST['save_record'])) {
         if ($formData['lrn'] === '') $errors[] = 'LRN is required.';
         if ($formData['lastName'] === '') $errors[] = 'Last Name is required.';
@@ -93,87 +145,103 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($formData['schoolAddress'] === '') $errors[] = 'Address of School is required.';
         if ($formData['generalAverage'] === '') $errors[] = 'General Average is required.';
 
-        if (empty($errors)) {
-            $params = [
-                $formData['lrn'],
-                $formData['lastName'],
-                $formData['firstName'],
-                $formData['middleName'] !== '' ? $formData['middleName'] : null,
-                $formData['extensionName'] !== '' ? $formData['extensionName'] : null,
-                $formData['birthDate'],
-                $formData['sex'],
-                $formData['religion'],
-                $formData['address'],
-                $formData['gradeLevel'],
-                $formData['strand'] !== '' ? $formData['strand'] : null,
-                $formData['lastSchool'],
-                $formData['schoolAddress'],
-                $formData['generalAverage'],
-                $formData['reasonsForLeaving'] !== '' ? $formData['reasonsForLeaving'] : null,
-                $formData['fatherName'] !== '' ? $formData['fatherName'] : null,
-                $formData['fatherOccupation'] !== '' ? $formData['fatherOccupation'] : null,
-                $formData['fatherContact'] !== '' ? $formData['fatherContact'] : null,
-                $formData['motherName'] !== '' ? $formData['motherName'] : null,
-                $formData['motherOccupation'] !== '' ? $formData['motherOccupation'] : null,
-                $formData['motherContact'] !== '' ? $formData['motherContact'] : null,
-                $formData['guardianName'] !== '' ? $formData['guardianName'] : null,
-                $formData['guardianContact'] !== '' ? $formData['guardianContact'] : null,
-                $formData['guardianRelationship'] !== '' ? $formData['guardianRelationship'] : null,
-            ];
+        if (empty($errors) && $newChildMode) {
+            $dupe = $pdo->prepare('SELECT student_id FROM students WHERE student_lrn = ? LIMIT 1');
+            $dupe->execute([$formData['lrn']]);
+            if ($dupe->fetch()) {
+                $errors[] = 'That LRN is already registered to another student in the system.';
+            }
+        }
 
-            if ($existingRecord) {
-                // UPDATE existing record
-                $stmt = $pdo->prepare(
-                    'UPDATE enrollment_records SET
-                        enrec_lrn = ?, enrec_last_name = ?, enrec_first_name = ?,
-                        enrec_middle_name = ?, enrec_extension_name = ?, enrec_birth_date = ?,
-                        enrec_sex = ?, enrec_religion = ?, enrec_address = ?,
-                        enrec_grade_level = ?, enrec_strand = ?, enrec_last_school_attended = ?,
-                        enrec_school_address = ?, enrec_general_average = ?, enrec_reasons_for_leaving = ?,
-                        enrec_father_name = ?, enrec_father_occupation = ?, enrec_father_contact = ?,
-                        enrec_mother_name = ?, enrec_mother_occupation = ?, enrec_mother_contact = ?,
-                        enrec_guardian_name = ?, enrec_guardian_contact = ?, enrec_guardian_relationship = ?,
-                        enrec_status = "submitted"
-                     WHERE enrec_user_id = ?'
-                );
-                $stmt->execute(array_merge($params, [$loggedInUserId]));
-            } else {
-                // INSERT new record
-                $stmt = $pdo->prepare(
-                    'INSERT INTO enrollment_records (
-                        enrec_lrn, enrec_last_name, enrec_first_name,
-                        enrec_middle_name, enrec_extension_name, enrec_birth_date,
-                        enrec_sex, enrec_religion, enrec_address,
-                        enrec_grade_level, enrec_strand, enrec_last_school_attended,
-                        enrec_school_address, enrec_general_average, enrec_reasons_for_leaving,
-                        enrec_father_name, enrec_father_occupation, enrec_father_contact,
-                        enrec_mother_name, enrec_mother_occupation, enrec_mother_contact,
-                        enrec_guardian_name, enrec_guardian_contact, enrec_guardian_relationship,
-                        enrec_status, enrec_user_id
-                     ) VALUES (
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        "submitted", ?
-                     )'
-                );
-                $stmt->execute(array_merge($params, [$loggedInUserId]));
+        if (empty($errors)) {
+            $pdo->beginTransaction();
+            try {
+                if ($newChildMode) {
+                    $ins = $pdo->prepare(
+                        'INSERT INTO students (student_lrn, student_last_name, student_first_name, student_middle_name, student_extension_name, student_birth_date, student_sex, student_religion, student_address)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $ins->execute([
+                        $formData['lrn'], $formData['lastName'], $formData['firstName'],
+                        $formData['middleName'] !== '' ? $formData['middleName'] : null,
+                        $formData['extensionName'] !== '' ? $formData['extensionName'] : null,
+                        $formData['birthDate'], $formData['sex'], $formData['religion'], $formData['address'],
+                    ]);
+                    $studentId = (int) $pdo->lastInsertId();
+                    $relationship = $loggedInUserRole === 'student' ? 'self' : 'guardian';
+                    link_student_to_user($pdo, $loggedInUserId, $studentId, $relationship);
+                } else {
+                    $upd = $pdo->prepare(
+                        'UPDATE students SET student_lrn = ?, student_last_name = ?, student_first_name = ?, student_middle_name = ?, student_extension_name = ?, student_birth_date = ?, student_sex = ?, student_religion = ?, student_address = ? WHERE student_id = ?'
+                    );
+                    $upd->execute([
+                        $formData['lrn'], $formData['lastName'], $formData['firstName'],
+                        $formData['middleName'] !== '' ? $formData['middleName'] : null,
+                        $formData['extensionName'] !== '' ? $formData['extensionName'] : null,
+                        $formData['birthDate'], $formData['sex'], $formData['religion'], $formData['address'],
+                        $studentId,
+                    ]);
+                }
+
+                if ($enrollment) {
+                    $updE = $pdo->prepare(
+                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = "submitted" WHERE enrollment_id = ?'
+                    );
+                    $updE->execute([
+                        $formData['gradeLevel'], $formData['strand'] !== '' ? $formData['strand'] : null,
+                        $formData['lastSchool'], $formData['schoolAddress'], $formData['generalAverage'],
+                        $formData['reasonsForLeaving'] !== '' ? $formData['reasonsForLeaving'] : null,
+                        $enrollment['enrollment_id'],
+                    ]);
+                } else {
+                    $insE = $pdo->prepare(
+                        'INSERT INTO enrollments (enrollment_student_id, enrollment_sy_id, enrollment_grade_level, enrollment_strand, enrollment_last_school_attended, enrollment_school_address, enrollment_general_average, enrollment_reasons_for_leaving, enrollment_status, enrollment_submitted_by)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, "submitted", ?)'
+                    );
+                    $insE->execute([
+                        $studentId, $currentSy['sy_id'], $formData['gradeLevel'],
+                        $formData['strand'] !== '' ? $formData['strand'] : null,
+                        $formData['lastSchool'], $formData['schoolAddress'], $formData['generalAverage'],
+                        $formData['reasonsForLeaving'] !== '' ? $formData['reasonsForLeaving'] : null,
+                        $loggedInUserId,
+                    ]);
+                }
+
+                upsertGuardian($pdo, $studentId, 'father', $formData['fatherName'] ?: null, $formData['fatherOccupation'] ?: null, $formData['fatherContact'] ?: null);
+                upsertGuardian($pdo, $studentId, 'mother', $formData['motherName'] ?: null, $formData['motherOccupation'] ?: null, $formData['motherContact'] ?: null);
+                upsertGuardian($pdo, $studentId, 'guardian', $formData['guardianName'] ?: null, null, $formData['guardianContact'] ?: null);
+
+                $pdo->commit();
+                $_SESSION['active_student_id'] = $studentId;
+            } catch (Exception $e) {
+                $pdo->rollBack();
+                $errors[] = 'That LRN may already be registered, or something else went wrong. Please check your entries and try again.';
             }
 
-            // Redirect after save (prevents duplicate submission on refresh)
-            header('Location: enrollment.php?saved=1');
-            exit;
+            if (empty($errors)) {
+                header('Location: enrollment.php?saved=1');
+                exit;
+            }
         }
     }
 }
 
 $saved = isset($_GET['saved']);
-$currentStep = get_enrollment_current_step($pdo, $loggedInUserId);
+$currentStep = ($studentId && !$newChildMode) ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
 
 $age = calculateAge($formData['birthDate']);
 $isSeniorHigh = in_array($formData['gradeLevel'], $shsGrades, true);
+$activeChildName = $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : ($newChildMode ? 'New Child' : null);
 
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+
+  <?php if ($newChildMode): ?>
+    <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
+      You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to your children</a>
+    </div>
+  <?php endif; ?>
 
   <?php if ($saved): ?>
     <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
@@ -212,7 +280,7 @@ ob_start();
     <div class="bg-white border border-gray-200 rounded-xl p-8">
       <h2 class="<?= $sectionHeaderClass ?>">Student Information</h2>
       <div class="grid md:grid-cols-2 gap-x-8 gap-y-6">
-        <div><label class="<?= $labelClass ?>">Student Number:</label><input type="text" placeholder="Assigned upon approval" disabled class="<?= $disabledInputClass ?>"></div>
+        <div><label class="<?= $labelClass ?>">Student Number:</label><input type="text" placeholder="Assigned upon approval" disabled class="<?= $disabledInputClass ?>" value="<?= htmlspecialchars($student['student_number'] ?? '') ?>"></div>
         <div><label class="<?= $labelClass ?>">LRN:<span class="text-red-500">*</span></label><input type="text" name="lrn" value="<?= htmlspecialchars($formData['lrn']) ?>" required maxlength="12" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="12-digit LRN" class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">First Name:<span class="text-red-500">*</span></label><input type="text" name="firstName" value="<?= htmlspecialchars($formData['firstName']) ?>" required class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Last Name:<span class="text-red-500">*</span></label><input type="text" name="lastName" value="<?= htmlspecialchars($formData['lastName']) ?>" required class="<?= $inputClass ?>"></div>
@@ -263,7 +331,6 @@ ob_start();
         <div class="grid md:grid-cols-3 gap-x-6 gap-y-6">
           <div><label class="<?= $labelClass ?>">Guardian's Name:</label><input type="text" name="guardianName" value="<?= htmlspecialchars($formData['guardianName']) ?>" class="<?= $inputClass ?>"></div>
           <div><label class="<?= $labelClass ?>">Contact Number:</label><input type="tel" name="guardianContact" value="<?= htmlspecialchars($formData['guardianContact']) ?>" pattern="[0-9]{11}" maxlength="11" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="09XXXXXXXXX" class="<?= $inputClass ?>"></div>
-          <div><label class="<?= $labelClass ?>">Relationship to Student:</label><input type="text" name="guardianRelationship" value="<?= htmlspecialchars($formData['guardianRelationship']) ?>" class="<?= $inputClass ?>"></div>
         </div>
       </div>
     </div>
@@ -283,6 +350,7 @@ render_shell([
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
+    'activeChildName' => $activeChildName,
     'brandPrimary' => 'HRSK',
     'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',

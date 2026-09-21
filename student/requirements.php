@@ -3,59 +3,50 @@ require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/enroll_tracker.php';
+require_once __DIR__ . '/../includes/student_context.php';
+require_once __DIR__ . '/../includes/school_year.php';
+
+$currentSy = get_current_school_year($pdo);
+$studentId = get_active_student_id();
+if (!$studentId) {
+    header('Location: select_student.php');
+    exit;
+}
+
+$studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
+$studentStmt->execute([$studentId]);
+$student = $studentStmt->fetch();
+if (!$student) {
+    clear_active_student();
+    header('Location: select_student.php');
+    exit;
+}
+
+$enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
+$enrollStmt->execute([$studentId, $currentSy['sy_id']]);
+$enrollment = $enrollStmt->fetch();
 
 // ===== DOCUMENT DEFINITIONS =====
-// Previously lived in a separate documents_config.php file that was removed.
-// Each entry's key is the doc_type used in the `documents` table.
 $docConfig = [
-    'birth-cert' => [
-        'title' => 'Birth Certificate (PSA)',
-        'description' => 'Original PSA-issued birth certificate',
-        'status' => 'required',
-    ],
-    'report-card' => [
-        'title' => 'Report Card (Form 138)',
-        'description' => 'Latest report card from previous school',
-        'status' => 'required',
-    ],
-    'good-moral' => [
-        'title' => 'Certificate of Good Moral',
-        'description' => 'Issued by previous school',
-        'status' => 'required',
-    ],
-    'esc-form' => [
-        'title' => 'ESC Form',
-        'description' => 'Educational Service Contracting application',
-        'status' => 'required',
-    ],
-    'form-137' => [
-        'title' => 'Form 137/SF 10',
-        'description' => 'Academic Record from previous school',
-        'status' => 'required',
-    ],
-    'waiver' => [
-        'title' => 'Waiver Request of Document',
-        'description' => 'Request Letter to waiver required documents',
-        'status' => 'optional',
-    ],
+    'birth-cert' => ['title' => 'Birth Certificate (PSA)', 'description' => 'Original PSA-issued birth certificate', 'status' => 'required'],
+    'report-card' => ['title' => 'Report Card (Form 138)', 'description' => 'Latest report card from previous school', 'status' => 'required'],
+    'good-moral' => ['title' => 'Certificate of Good Moral', 'description' => 'Issued by previous school', 'status' => 'required'],
+    'esc-form' => ['title' => 'ESC Form', 'description' => 'Educational Service Contracting application', 'status' => 'required'],
+    'form-137' => ['title' => 'Form 137/SF 10', 'description' => 'Academic Record from previous school', 'status' => 'required'],
+    'waiver' => ['title' => 'Waiver Request of Document', 'description' => 'Request Letter to waiver required documents', 'status' => 'optional'],
 ];
 
 // If a document changes after the application was already approved,
-// Admissions needs to see it again — pull the record back into their
-// review queue instead of silently leaving it "approved" with unreviewed
-// files behind it.
-function revertApprovalIfNeeded(PDO $pdo, int $userId): void {
-    $stmt = $pdo->prepare('SELECT enrec_id, enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
-    $stmt->execute([$userId]);
-    $enrec = $stmt->fetch();
-
-    if ($enrec && $enrec['enrec_status'] === 'approved') {
+// Admissions needs to see it again.
+function revertApprovalIfNeeded(PDO $pdo, int $enrollmentId): void {
+    $stmt = $pdo->prepare('SELECT enrollment_status FROM enrollments WHERE enrollment_id = ?');
+    $stmt->execute([$enrollmentId]);
+    $row = $stmt->fetch();
+    if ($row && $row['enrollment_status'] === 'approved') {
         $revert = $pdo->prepare(
-            'UPDATE enrollment_records
-             SET enrec_status = "submitted", enrec_reviewed_by = NULL, enrec_reviewed_at = NULL
-             WHERE enrec_id = ?'
+            'UPDATE enrollments SET enrollment_status = "submitted", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL WHERE enrollment_id = ?'
         );
-        $revert->execute([$enrec['enrec_id']]);
+        $revert->execute([$enrollmentId]);
     }
 }
 
@@ -66,7 +57,7 @@ $steps = [
   ['label' => 'Payment'],
   ['label' => 'Confirmation'],
 ];
-;
+
 // ===== INLINE UPLOAD / REMOVE HANDLING =====
 $uploadDir = __DIR__ . '/../uploads/documents/';
 if (!is_dir($uploadDir)) {
@@ -74,10 +65,14 @@ if (!is_dir($uploadDir)) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$enrollment) {
+        header('Location: requirements.php?error=no_registration');
+        exit;
+    }
+
     $action = $_POST['action'] ?? '';
     $docType = $_POST['doc_type'] ?? '';
 
-    // Reject anything that isn't a known document type
     if (!array_key_exists($docType, $docConfig)) {
         header('Location: requirements.php?error=invalid_type');
         exit;
@@ -90,14 +85,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $file = $_FILES['doc_file'];
-
-        // 5MB max
         if ($file['size'] > 5 * 1024 * 1024) {
             header('Location: requirements.php?error=too_large');
             exit;
         }
 
-        // Only allow pdf/jpg/jpeg/png
         $allowedExt = ['pdf', 'jpg', 'jpeg', 'png'];
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
         if (!in_array($ext, $allowedExt, true)) {
@@ -105,8 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        // Build a safe, unique filename: userId-docType-timestamp.ext
-        $safeName = $loggedInUserId . '-' . $docType . '-' . time() . '.' . $ext;
+        $safeName = $studentId . '-' . $docType . '-' . time() . '.' . $ext;
         $destPath = $uploadDir . $safeName;
 
         if (!move_uploaded_file($file['tmp_name'], $destPath)) {
@@ -116,10 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $relativePath = '../uploads/documents/' . $safeName;
 
-        // Upsert: if this user already has a row for this doc_type, update it;
-        // otherwise insert a new one. Also delete the old file if replacing.
-        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM required_documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
-        $existing->execute([$loggedInUserId, $docType]);
+        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM required_documents WHERE doc_enrollment_id = ? AND doc_type = ? LIMIT 1');
+        $existing->execute([$enrollment['enrollment_id'], $docType]);
         $existingRow = $existing->fetch();
 
         if ($existingRow) {
@@ -129,22 +118,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     @unlink($oldFilePath);
                 }
             }
-            $update = $pdo->prepare('UPDATE required_documents SET doc_status = ?, doc_file_path = ? WHERE doc_id = ?');
+            $update = $pdo->prepare('UPDATE required_documents SET doc_status = ?, doc_file_path = ?, doc_uploaded_at = NOW() WHERE doc_id = ?');
             $update->execute(['uploaded', $relativePath, $existingRow['doc_id']]);
         } else {
-            $insert = $pdo->prepare('INSERT INTO required_documents (doc_user_id, doc_type, doc_status, doc_file_path) VALUES (?, ?, ?, ?)');
-            $insert->execute([$loggedInUserId, $docType, 'uploaded', $relativePath]);
+            $insert = $pdo->prepare('INSERT INTO required_documents (doc_user_id, doc_enrollment_id, doc_type, doc_status, doc_file_path, doc_uploaded_at) VALUES (?, ?, ?, ?, ?, NOW())');
+            $insert->execute([$loggedInUserId, $enrollment['enrollment_id'], $docType, 'uploaded', $relativePath]);
         }
 
-        revertApprovalIfNeeded($pdo, $loggedInUserId);
+        revertApprovalIfNeeded($pdo, $enrollment['enrollment_id']);
 
         header('Location: requirements.php?uploaded=1');
         exit;
     }
 
     if ($action === 'remove') {
-        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM required_documents WHERE doc_user_id = ? AND doc_type = ? LIMIT 1');
-        $existing->execute([$loggedInUserId, $docType]);
+        $existing = $pdo->prepare('SELECT doc_id, doc_file_path FROM required_documents WHERE doc_enrollment_id = ? AND doc_type = ? LIMIT 1');
+        $existing->execute([$enrollment['enrollment_id'], $docType]);
         $existingRow = $existing->fetch();
 
         if ($existingRow) {
@@ -158,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $delete->execute([$existingRow['doc_id']]);
         }
 
-        revertApprovalIfNeeded($pdo, $loggedInUserId);
+        revertApprovalIfNeeded($pdo, $enrollment['enrollment_id']);
 
         header('Location: requirements.php?removed=1');
         exit;
@@ -168,32 +157,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$existingStmt = $pdo->prepare('SELECT enrec_status FROM enrollment_records WHERE enrec_user_id = ? LIMIT 1');
-$existingStmt->execute([$loggedInUserId]);
-$statusRow = $existingStmt->fetch();
-$registrationComplete = $statusRow && in_array($statusRow['enrec_status'], ['submitted', 'approved'], true);
+$registrationComplete = $enrollment && in_array($enrollment['enrollment_status'], ['submitted', 'approved'], true);
 
-// ===== PULL THIS USER'S UPLOADED DOCS AND MERGE INTO CONFIG =====
-$docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM required_documents WHERE doc_user_id = ?');
-$docStmt->execute([$loggedInUserId]);
+// ===== THIS CHILD'S UPLOADED DOCS FOR THIS ENROLLMENT =====
 $uploadedByType = [];
-foreach ($docStmt->fetchAll() as $row) {
-    $uploadedByType[$row['doc_type']] = $row;
-}
-
-// Are all *required* (non-optional) documents uploaded?
-$allRequiredUploaded = true;
-foreach ($docConfig as $id => $config) {
-    if ($config['status'] === 'required') {
-        $isUploaded = isset($uploadedByType[$id]) && $uploadedByType[$id]['doc_status'] === 'uploaded';
-        if (!$isUploaded) {
-            $allRequiredUploaded = false;
-            break;
-        }
+if ($enrollment) {
+    $docStmt = $pdo->prepare('SELECT doc_type, doc_status, doc_file_path FROM required_documents WHERE doc_enrollment_id = ?');
+    $docStmt->execute([$enrollment['enrollment_id']]);
+    foreach ($docStmt->fetchAll() as $row) {
+        $uploadedByType[$row['doc_type']] = $row;
     }
 }
 
-$currentStep = get_enrollment_current_step($pdo, $loggedInUserId);
+$currentStep = get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']);
 
 $docs = [];
 foreach ($docConfig as $id => $config) {
@@ -243,6 +219,7 @@ ob_start();
           'upload_failed' => 'Upload failed. Please try again.',
           'too_large' => 'File is too large. Maximum size is 5MB.',
           'bad_type' => 'Invalid file type. Only PDF, JPG, and PNG are accepted.',
+          'no_registration' => 'Please save the Registration Form for this child first.',
         ];
         echo htmlspecialchars($errorMessages[$_GET['error']] ?? 'Something went wrong. Please try again.');
       ?>
@@ -255,8 +232,8 @@ ob_start();
       <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
     <p class="text-sm text-amber-800">
-      <span class="font-semibold">Please finish your Registration Form first.</span>
-      Document uploads will be reviewed once your registration information is complete and saved.
+      <span class="font-semibold">Please finish the Registration Form for this child first.</span>
+      Document uploads will be reviewed once the registration information is complete and saved.
     </p>
   </div>
   <?php endif; ?>
@@ -345,6 +322,7 @@ render_shell([
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
+    'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],
     'brandPrimary' => 'HRSK',
     'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',

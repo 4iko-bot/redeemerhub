@@ -296,7 +296,7 @@ ob_start();
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Temporary Password</label>
         <input type="text" name="password" required minlength="8" placeholder="At least 8 characters" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
-        <p class="text-xs text-gray-400 mt-1">Share this with the new staff member directly — there's no reset-password flow yet, so they'll need to log in with exactly this.</p>
+        <p class="text-xs text-gray-400 mt-1">Share this with the new staff member direcy — there's no reset-password flow yet, so they'll need to log in with exactly this.</p>
       </div>
       <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors mt-2">Create Staff Account</button>
     </form>

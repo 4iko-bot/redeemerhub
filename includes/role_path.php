@@ -13,10 +13,9 @@ function role_home_path(string $role): string {
             return 'staff/enrolled_students.php';
         case 'ict_head':
             return 'staff/user_management.php';
-        case 'faculty':
         case 'principal':
-            // No dedicated pages for these roles yet — Announcements is the
-            // first page they can actually open. Change once they get a dashboard.
+            return 'staff/scholarships.php';
+        case 'faculty':
             return 'shared/announcements.php';
         default:
             return 'student/enrollment.php';

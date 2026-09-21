@@ -86,48 +86,178 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-//  TAB / FILTERS 
-$tab = $_GET['tab'] ?? 'staff';
+// ===== TAB / FILTERS / SORT =====
+$tab = (($_GET['tab'] ?? 'staff') === 'accounts') ? 'accounts' : 'staff';
 $search = trim($_GET['search'] ?? '');
 
-//  STAFF LIST 
-$staffSql = "SELECT * FROM staff WHERE 1=1";
-$staffParams = [];
-if ($search !== '' && $tab === 'staff') {
-    $staffSql .= ' AND (staff_first_name LIKE ? OR staff_last_name LIKE ? OR staff_email LIKE ?)';
-    $staffParams = ["%$search%", "%$search%", "%$search%"];
+$statusFilter = $_GET['status'] ?? '';
+if (!in_array($statusFilter, ['active', 'inactive'], true)) {
+    $statusFilter = '';
 }
-$staffSql .= ' ORDER BY staff_is_active DESC, staff_last_name';
-$staffStmt = $pdo->prepare($staffSql);
-$staffStmt->execute($staffParams);
-$staffList = $staffStmt->fetchAll();
 
-// PARENT/STUDENT ACCOUNT LIST (with linked-children count)
-$userSql = "SELECT u.*, COUNT(us.us_student_id) AS child_count
-            FROM users u
-            LEFT JOIN user_students us ON us.us_user_id = u.user_id
-            WHERE 1=1";
-$userParams = [];
-if ($search !== '' && $tab === 'accounts') {
-    $userSql .= ' AND (u.user_first_name LIKE ? OR u.user_last_name LIKE ? OR u.user_email LIKE ?)';
-    $userParams = ["%$search%", "%$search%", "%$search%"];
+// Role filter (staff tab) and account-type filter (parent/student tab).
+$userRoleOptions = array_values(array_filter(
+    $pdo->query('SELECT DISTINCT user_role FROM users ORDER BY user_role')->fetchAll(PDO::FETCH_COLUMN)
+));
+$roleFilter = $_GET['role'] ?? '';
+if ($tab !== 'staff' || !in_array($roleFilter, $staffRoleOptions, true)) {
+    $roleFilter = '';
 }
-$userSql .= ' GROUP BY u.user_id ORDER BY u.user_is_active DESC, u.user_last_name';
-$userStmt = $pdo->prepare($userSql);
-$userStmt->execute($userParams);
-$userList = $userStmt->fetchAll();
+$typeFilter = $_GET['type'] ?? '';
+if ($tab !== 'accounts' || !in_array($typeFilter, $userRoleOptions, true)) {
+    $typeFilter = '';
+}
+
+// Sorting — only whitelisted keys ever reach the SQL.
+// Each column is [sql column, mode]: 'dir' = follow the chosen direction,
+// 'inv' = inverted (so "ascending" status means Active first), 'asc' = fixed tie-breaker.
+$staffSortMap = [
+    'name'   => [['staff_last_name', 'dir'], ['staff_first_name', 'dir']],
+    'email'  => [['staff_email', 'dir']],
+    'role'   => [['staff_role', 'dir'], ['staff_last_name', 'asc']],
+    'status' => [['staff_is_active', 'inv'], ['staff_last_name', 'asc']],
+    'joined' => [['staff_created_at', 'dir']],
+];
+$userSortMap = [
+    'name'     => [['u.user_last_name', 'dir'], ['u.user_first_name', 'dir']],
+    'email'    => [['u.user_email', 'dir']],
+    'type'     => [['u.user_role', 'dir'], ['u.user_last_name', 'asc']],
+    'children' => [['child_count', 'dir'], ['u.user_last_name', 'asc']],
+    'status'   => [['u.user_is_active', 'inv'], ['u.user_last_name', 'asc']],
+    'joined'   => [['u.user_created_at', 'dir']],
+];
+$activeSortMap = ($tab === 'staff') ? $staffSortMap : $userSortMap;
+
+$sortKey = $_GET['sort'] ?? '';
+if (!isset($activeSortMap[$sortKey])) {
+    $sortKey = '';
+}
+$sortDir = (($_GET['dir'] ?? '') === 'desc') ? 'desc' : 'asc';
+
+function build_order_by(array $sortMap, string $key, string $dir, string $default): string {
+    if (!isset($sortMap[$key])) {
+        return $default;
+    }
+    $parts = [];
+    foreach ($sortMap[$key] as [$column, $mode]) {
+        if ($mode === 'asc') {
+            $d = 'ASC';
+        } elseif ($mode === 'inv') {
+            $d = ($dir === 'asc') ? 'DESC' : 'ASC';
+        } else {
+            $d = strtoupper($dir);
+        }
+        $parts[] = "$column $d";
+    }
+    return implode(', ', $parts);
+}
+
+// ===== STAFF LIST =====
+$staffList = [];
+if ($tab === 'staff') {
+    $staffSql = 'SELECT * FROM staff WHERE 1=1';
+    $staffParams = [];
+    if ($search !== '') {
+        $staffSql .= ' AND (staff_first_name LIKE ? OR staff_last_name LIKE ? OR staff_email LIKE ?)';
+        $staffParams = ["%$search%", "%$search%", "%$search%"];
+    }
+    if ($roleFilter !== '') {
+        $staffSql .= ' AND staff_role = ?';
+        $staffParams[] = $roleFilter;
+    }
+    if ($statusFilter !== '') {
+        $staffSql .= ' AND staff_is_active = ' . ($statusFilter === 'active' ? '1' : '0');
+    }
+    $staffSql .= ' ORDER BY ' . build_order_by($staffSortMap, $sortKey, $sortDir, 'staff_is_active DESC, staff_last_name');
+    $staffStmt = $pdo->prepare($staffSql);
+    $staffStmt->execute($staffParams);
+    $staffList = $staffStmt->fetchAll();
+}
+
+// ===== PARENT/STUDENT ACCOUNT LIST (with linked-children count) =====
+$userList = [];
+if ($tab === 'accounts') {
+    $userSql = 'SELECT u.*, COUNT(us.us_student_id) AS child_count
+                FROM users u
+                LEFT JOIN user_students us ON us.us_user_id = u.user_id
+                WHERE 1=1';
+    $userParams = [];
+    if ($search !== '') {
+        $userSql .= ' AND (u.user_first_name LIKE ? OR u.user_last_name LIKE ? OR u.user_email LIKE ?)';
+        $userParams = ["%$search%", "%$search%", "%$search%"];
+    }
+    if ($typeFilter !== '') {
+        $userSql .= ' AND u.user_role = ?';
+        $userParams[] = $typeFilter;
+    }
+    if ($statusFilter !== '') {
+        $userSql .= ' AND u.user_is_active = ' . ($statusFilter === 'active' ? '1' : '0');
+    }
+    $userSql .= ' GROUP BY u.user_id ORDER BY ' . build_order_by($userSortMap, $sortKey, $sortDir, 'u.user_is_active DESC, u.user_last_name');
+    $userStmt = $pdo->prepare($userSql);
+    $userStmt->execute($userParams);
+    $userList = $userStmt->fetchAll();
+}
+
+// Totals for the tab badges (always unfiltered).
+$staffTotal = (int) $pdo->query('SELECT COUNT(*) FROM staff')->fetchColumn();
+$userTotal  = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 
 $roleLabels = [
     'faculty' => 'Faculty', 'registrar' => 'Registrar', 'admissions' => 'Admissions',
     'treasury' => 'Treasury', 'principal' => 'Principal', 'ict_head' => 'ICT Head',
 ];
 
+$hasFilters = $search !== '' || $statusFilter !== '' || $roleFilter !== '' || $typeFilter !== '';
+$shownCount = ($tab === 'staff') ? count($staffList) : count($userList);
+$totalCount = ($tab === 'staff') ? $staffTotal : $userTotal;
+
+// ----- URL helpers: keep search/filters/sort when clicking tabs & column headers -----
+$baseParams = [
+    'tab'    => $tab,
+    'search' => $search,
+    'status' => $statusFilter,
+    'role'   => $roleFilter,
+    'type'   => $typeFilter,
+    'sort'   => $sortKey,
+    'dir'    => $sortKey !== '' ? $sortDir : '',
+];
+$url = function (array $override = []) use ($baseParams): string {
+    $params = array_filter(array_merge($baseParams, $override), function ($v) {
+        return $v !== '' && $v !== null;
+    });
+    return '?' . http_build_query($params);
+};
+$blankFilters = ['search' => '', 'status' => '', 'role' => '', 'type' => '', 'sort' => '', 'dir' => ''];
+$sortUrl = function (string $key) use ($sortKey, $sortDir, $url): string {
+    $nextDir = ($sortKey === $key && $sortDir === 'asc') ? 'desc' : 'asc';
+    return $url(['sort' => $key, 'dir' => $nextDir]);
+};
+
+// Renders one clickable, sortable <th> with an up/down indicator.
+$sortableTh = function (string $key, string $label) use ($sortKey, $sortDir, $sortUrl): void {
+    $isActive = ($sortKey === $key);
+    $ariaSort = $isActive ? ($sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+    if ($isActive && $sortDir === 'asc') {
+        $arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-primary"><path d="m6 15 6-6 6 6" stroke-linecap="round" stroke-linejoin="round" /></svg>';
+    } elseif ($isActive) {
+        $arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-primary"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>';
+    } else {
+        $arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3 h-3 text-gray-300"><path d="m8 9 4-4 4 4M8 15l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>';
+    }
+    echo '<th class="px-5 py-3" aria-sort="' . $ariaSort . '">'
+       . '<a href="' . htmlspecialchars($sortUrl($key)) . '" class="inline-flex items-center gap-1 hover:text-gray-800 transition-colors ' . ($isActive ? 'text-gray-800' : '') . '">'
+       . htmlspecialchars($label) . $arrow
+       . '</a></th>';
+};
+
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <div class="flex items-start justify-between gap-4 flex-wrap mb-6">
+  <!--HEADER CARD-->
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
     <div>
-      <h1 class="text-2xl md:text-3xl font-bold text-gray-900">User Management</h1>
+      <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">User Management</h1>
       <p class="text-gray-500 text-sm md:text-base">Manage staff accounts and parent/student account access.</p>
     </div>
     <?php if ($tab === 'staff'): ?>
@@ -146,35 +276,87 @@ ob_start();
     </div>
   <?php endif; ?>
 
-  <div class="flex gap-2 mb-6 border-b border-gray-200">
-    <a href="?tab=staff" class="px-4 py-2.5 text-sm font-medium border-b-2 -mb-px <?= $tab === 'staff' ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-gray-700' ?>">Staff Accounts</a>
-    <a href="?tab=accounts" class="px-4 py-2.5 text-sm font-medium border-b-2 -mb-px <?= $tab === 'accounts' ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-gray-700' ?>">Parent / Student Accounts</a>
+  <!--TABS-->
+  <div class="inline-flex bg-gray-100 rounded-lg p-1 mb-6">
+    <a href="<?= htmlspecialchars($url(['tab' => 'staff'] + $blankFilters)) ?>" <?= $tab === 'staff' ? 'aria-current="page"' : '' ?> class="flex items-center gap-2 px-4 py-2 text-sm rounded-md transition-colors <?= $tab === 'staff' ? 'bg-white text-primary font-semibold shadow-sm ring-1 ring-gray-200' : 'text-gray-500 font-medium hover:text-gray-700' ?>">
+      Staff Accounts
+      <span class="text-xs font-semibold px-1.5 py-0.5 rounded-md <?= $tab === 'staff' ? 'bg-primary/10 text-primary' : 'bg-gray-200 text-gray-600' ?>"><?= $staffTotal ?></span>
+    </a>
+    <a href="<?= htmlspecialchars($url(['tab' => 'accounts'] + $blankFilters)) ?>" <?= $tab === 'accounts' ? 'aria-current="page"' : '' ?> class="flex items-center gap-2 px-4 py-2 text-sm rounded-md transition-colors <?= $tab === 'accounts' ? 'bg-white text-primary font-semibold shadow-sm ring-1 ring-gray-200' : 'text-gray-500 font-medium hover:text-gray-700' ?>">
+      Parent / Student Accounts
+      <span class="text-xs font-semibold px-1.5 py-0.5 rounded-md <?= $tab === 'accounts' ? 'bg-primary/10 text-primary' : 'bg-gray-200 text-gray-600' ?>"><?= $userTotal ?></span>
+    </a>
   </div>
 
-  <form method="GET" class="mb-5">
+  <!--FILTERS-->
+  <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
     <input type="hidden" name="tab" value="<?= htmlspecialchars($tab) ?>">
-    <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="Search by name or email..." class="w-full max-w-sm border border-gray-300 rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+    <?php if ($sortKey !== ''): ?>
+      <input type="hidden" name="sort" value="<?= htmlspecialchars($sortKey) ?>">
+      <input type="hidden" name="dir" value="<?= htmlspecialchars($sortDir) ?>">
+    <?php endif; ?>
+    <div class="flex-1 min-w-[200px]">
+      <label class="block text-xs font-medium text-gray-600 mb-1">Search by name or email</label>
+      <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="e.g. Dela Cruz" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+    </div>
+    <?php if ($tab === 'staff'): ?>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Role</label>
+        <select name="role" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+          <option value="">All roles</option>
+          <?php foreach ($staffRoleOptions as $r): ?>
+            <option value="<?= $r ?>" <?= $roleFilter === $r ? 'selected' : '' ?>><?= htmlspecialchars($roleLabels[$r]) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+    <?php else: ?>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Account type</label>
+        <select name="type" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+          <option value="">All types</option>
+          <?php foreach ($userRoleOptions as $t): ?>
+            <option value="<?= htmlspecialchars($t) ?>" <?= $typeFilter === $t ? 'selected' : '' ?>><?= htmlspecialchars(ucfirst($t)) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+    <?php endif; ?>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Status</label>
+      <select name="status" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        <option value="">All statuses</option>
+        <option value="active" <?= $statusFilter === 'active' ? 'selected' : '' ?>>Active</option>
+        <option value="inactive" <?= $statusFilter === 'inactive' ? 'selected' : '' ?>>Deactivated</option>
+      </select>
+    </div>
+    <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Filter</button>
+    <?php if ($hasFilters || $sortKey !== ''): ?>
+      <a href="<?= htmlspecialchars($url($blankFilters)) ?>" class="text-sm text-gray-500 hover:text-gray-700 px-2 py-2">Clear</a>
+    <?php endif; ?>
   </form>
+
+  <?php if ($hasFilters): ?>
+    <p class="text-xs text-gray-500 mb-3">Showing <?= $shownCount ?> of <?= $totalCount ?> accounts</p>
+  <?php endif; ?>
 
   <?php if ($tab === 'staff'): ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
       <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
-          <tr>
-            <th class="text-left px-5 py-3 font-semibold">Name</th>
-            <th class="text-left px-5 py-3 font-semibold">Email</th>
-            <th class="text-left px-5 py-3 font-semibold">Role</th>
-            <th class="text-left px-5 py-3 font-semibold">Status</th>
-            <th class="text-left px-5 py-3 font-semibold">Joined</th>
-            <th class="text-right px-5 py-3 font-semibold">Actions</th>
+        <thead class="bg-gray-50 border-b border-gray-200">
+          <tr class="text-left text-xs font-semibold text-gray-500">
+            <?php $sortableTh('name', 'Name'); ?>
+            <?php $sortableTh('email', 'Email'); ?>
+            <?php $sortableTh('role', 'Role'); ?>
+            <?php $sortableTh('status', 'Status'); ?>
+            <?php $sortableTh('joined', 'Joined'); ?>
+            <th class="px-5 py-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           <?php if (empty($staffList)): ?>
-            <tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">No staff accounts found.</td></tr>
+            <tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">No staff accounts match your search.</td></tr>
           <?php endif; ?>
           <?php foreach ($staffList as $s): ?>
-            <tr class="<?= $s['staff_is_active'] ? '' : 'opacity-50' ?>">
+            <tr class="hover:bg-gray-50 <?= $s['staff_is_active'] ? '' : 'opacity-50' ?>">
               <td class="px-5 py-3 text-gray-900 font-medium"><?= htmlspecialchars($s['staff_first_name'] . ' ' . $s['staff_last_name']) ?></td>
               <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars($s['staff_email']) ?></td>
               <td class="px-5 py-3">
@@ -215,23 +397,23 @@ ob_start();
   <?php else: ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
       <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
-          <tr>
-            <th class="text-left px-5 py-3 font-semibold">Name</th>
-            <th class="text-left px-5 py-3 font-semibold">Email</th>
-            <th class="text-left px-5 py-3 font-semibold">Account Type</th>
-            <th class="text-left px-5 py-3 font-semibold">Linked Children</th>
-            <th class="text-left px-5 py-3 font-semibold">Status</th>
-            <th class="text-left px-5 py-3 font-semibold">Joined</th>
-            <th class="text-right px-5 py-3 font-semibold">Actions</th>
+        <thead class="bg-gray-50 border-b border-gray-200">
+          <tr class="text-left text-xs font-semibold text-gray-500">
+            <?php $sortableTh('name', 'Name'); ?>
+            <?php $sortableTh('email', 'Email'); ?>
+            <?php $sortableTh('type', 'Account Type'); ?>
+            <?php $sortableTh('children', 'Linked Children'); ?>
+            <?php $sortableTh('status', 'Status'); ?>
+            <?php $sortableTh('joined', 'Joined'); ?>
+            <th class="px-5 py-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           <?php if (empty($userList)): ?>
-            <tr><td colspan="7" class="px-5 py-8 text-center text-gray-500">No accounts found.</td></tr>
+            <tr><td colspan="7" class="px-5 py-8 text-center text-gray-500">No accounts match your search.</td></tr>
           <?php endif; ?>
           <?php foreach ($userList as $u): ?>
-            <tr class="<?= $u['user_is_active'] ? '' : 'opacity-50' ?>">
+            <tr class="hover:bg-gray-50 <?= $u['user_is_active'] ? '' : 'opacity-50' ?>">
               <td class="px-5 py-3 text-gray-900 font-medium"><?= htmlspecialchars($u['user_first_name'] . ' ' . $u['user_last_name']) ?></td>
               <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars($u['user_email']) ?></td>
               <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars(ucfirst($u['user_role'])) ?></td>
@@ -257,7 +439,7 @@ ob_start();
       </table>
     </div>
     <p class="text-xs text-gray-400 mt-3">
-      Deactivating a parent/student account blocks their login but keeps their enrollment, payment, and document history intact — use this once a student has graduated or a family has left the school.
+      Deactivating a parent/student account blocks their login but keeps their enrollment, payment, and document history intact - use this once a student has graduated or a family has left the school.
     </p>
   <?php endif; ?>
 </div>

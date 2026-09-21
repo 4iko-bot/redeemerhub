@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/any_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
@@ -65,15 +65,15 @@ if ($isStaff && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // Staff see everything (so they can manage posts meant for any audience).
 // Students only see posts meant for 'students' or 'everyone'.
 if ($isStaff) {
-    $sql = "SELECT a.*, u.user_first_name, u.user_last_name
+    $sql = "SELECT a.*, s.staff_first_name AS user_first_name, s.staff_last_name AS user_last_name
             FROM announcements a
-            LEFT JOIN users u ON u.user_id = a.announce_author_id
+            LEFT JOIN staff s ON s.staff_id = a.announce_author_id
             ORDER BY a.announce_pinned DESC, a.announce_created_at DESC";
     $stmt = $pdo->query($sql);
 } else {
-    $sql = "SELECT a.*, u.user_first_name, u.user_last_name
+    $sql = "SELECT a.*, s.staff_first_name AS user_first_name, s.staff_last_name AS user_last_name
             FROM announcements a
-            LEFT JOIN users u ON u.user_id = a.announce_author_id
+            LEFT JOIN staff s ON s.staff_id = a.announce_author_id
             WHERE a.announce_audience IN ('students', 'everyone')
             ORDER BY a.announce_pinned DESC, a.announce_created_at DESC";
     $stmt = $pdo->query($sql);

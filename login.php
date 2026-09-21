@@ -3,31 +3,19 @@
 session_start();
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/student_context.php';
-
-function role_redirect_path(string $role): string {
-    switch ($role) {
-        case 'admissions':
-            return 'staff/admissions.php';
-        case 'treasury':
-            return 'staff/payment_verification.php';
-        case 'registrar':
-            return 'staff/enrolled_students.php';
-        case 'faculty':
-        case 'principal':
-        case 'ict_head':
-            return 'staff/admissions.php';
-        default:
-            return 'student/enrollment.php';
-    }
-}
+require_once __DIR__ . '/includes/role_home.php';
 
 if (!empty($_SESSION['user_id'])) {
-    header('Location: ' . role_redirect_path($_SESSION['user_role']));
+    header('Location: ' . role_home_path($_SESSION['user_role']));
     exit;
 }
 
 $errors = [];
 $emailValue = '';
+
+if (isset($_GET['deactivated'])) {
+    $errors[] = 'Your account has been deactivated. Please contact the school ICT office.';
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $emailValue = trim($_POST['email'] ?? '');
@@ -36,13 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($emailValue === '' || $password === '') {
         $errors[] = 'Please enter both your email and password.';
     } else {
-        $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_last_name, user_role, user_password FROM users WHERE user_email = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_last_name, user_role, user_password, user_is_active AS is_active FROM users WHERE user_email = ? LIMIT 1');
         $stmt->execute([$emailValue]);
         $account = $stmt->fetch();
         $accountType = 'user';
 
         if (!$account) {
-            $staffStmt = $pdo->prepare('SELECT staff_id, staff_first_name, staff_last_name, staff_role, staff_password FROM staff WHERE staff_email = ? LIMIT 1');
+            $staffStmt = $pdo->prepare('SELECT staff_id, staff_first_name, staff_last_name, staff_role, staff_password, staff_is_active AS is_active FROM staff WHERE staff_email = ? LIMIT 1');
             $staffStmt->execute([$emailValue]);
             $staffRow = $staffStmt->fetch();
             if ($staffRow) {
@@ -52,12 +40,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'user_last_name' => $staffRow['staff_last_name'],
                     'user_role'      => $staffRow['staff_role'],
                     'user_password'  => $staffRow['staff_password'],
+                    'is_active'      => $staffRow['is_active'],
                 ];
                 $accountType = 'staff';
             }
         }
 
-        if ($account && password_verify($password, $account['user_password'])) {
+        $passwordOk = $account && password_verify($password, $account['user_password']);
+
+        if ($passwordOk && (int) $account['is_active'] !== 1) {
+            $errors[] = 'This account has been deactivated. Please contact the school ICT office.';
+        } elseif ($passwordOk) {
             session_regenerate_id(true);
             $_SESSION['user_type']      = $accountType;
             $_SESSION['user_id']        = $account['user_id'];
@@ -70,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['active_student_id'] = count($linked) === 1 ? (int) $linked[0]['student_id'] : null;
             }
 
-            header('Location: ' . role_redirect_path($account['user_role']));
+            header('Location: ' . role_home_path($account['user_role']));
             exit;
         } else {
             $errors[] = 'Invalid email or password.';

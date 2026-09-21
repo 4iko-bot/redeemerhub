@@ -12,6 +12,10 @@ function render_shell(array $options): void {
     $activeChildName = $options['activeChildName'] ?? null;
     $showChildSwitcher = in_array(strtolower($userRole), ['student', 'parent'], true);
 
+    // Friendly role names (so 'ict_head' shows as "ICT Head", not "Ict_head")
+    $roleLabels = ['ict_head' => 'ICT Head'];
+    $displayRole = $roleLabels[strtolower($userRole)] ?? ucfirst($userRole);
+
     // Which folder + file is the CURRENT page? (e.g. "student" / "enrollment.php")
     $currentDir  = basename(dirname($_SERVER['SCRIPT_NAME']));
     $currentFile = basename($_SERVER['SCRIPT_NAME']);
@@ -37,6 +41,12 @@ function render_shell(array $options): void {
                 ['folder' => 'staff', 'file' => 'fees_reference.php', 'label' => 'Fees Reference', 'roles' => ['treasury'], 'accentColor' => '#38BDF8', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M14 2v6h6" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'enrolled_students.php', 'label' => 'Enrolled Students', 'roles' => ['registrar'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><circle cx="9" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'student_records.php', 'label' => 'Student Records', 'roles' => ['registrar'], 'accentColor' => '#818CF8', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+            ],
+        ],
+        [
+            'section' => 'ADMINISTRATION',
+            'links' => [
+                ['folder' => 'staff', 'file' => 'user_management.php', 'label' => 'User Management', 'roles' => ['ict_head'], 'accentColor' => '#A78BFA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round" /><circle cx="9" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
             ],
         ],
         [
@@ -106,7 +116,7 @@ function render_shell(array $options): void {
           </div>
           <div>
             <p class="text-white text-sm font-medium"><?= htmlspecialchars($userName) ?></p>
-            <p class="text-xs text-gray-400"><?= htmlspecialchars(ucfirst($userRole)) ?></p>
+            <p class="text-xs text-gray-400"><?= htmlspecialchars($displayRole) ?></p>
           </div>
         </div>
         <?php if ($showChildSwitcher): ?>
@@ -143,7 +153,7 @@ function render_shell(array $options): void {
       <div class="flex-1 min-w-0">
         <div class="border-b border-gray-200 bg-white px-6 md:px-8 py-3">
           <nav class="flex items-center gap-1.5 text-sm text-gray-500 flex-wrap">
-            <span><?= htmlspecialchars(ucfirst($userRole)) ?></span>
+            <span><?= htmlspecialchars($displayRole) ?></span>
             <?php if (!empty($options['breadcrumbs'])): ?>
               <?php foreach ($options['breadcrumbs'] as $crumb): ?>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>

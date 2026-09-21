@@ -1,19 +1,20 @@
 <?php
 $allowedRoles = ['admissions'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
-$enrecId = (int) ($_GET['id'] ?? 0);
+$enrollmentId = (int) ($_GET['id'] ?? 0);
 
 $stmt = $pdo->prepare(
-    "SELECT er.*, u.user_email, u.user_phone
-     FROM enrollment_records er
-     JOIN users u ON u.user_id = er.enrec_user_id
-     WHERE er.enrec_id = ?"
+    "SELECT e.*, s.student_first_name, s.student_last_name, s.student_lrn, s.student_birth_date, s.student_sex, s.student_address,
+            u.user_email, u.user_phone
+     FROM enrollments e
+     JOIN students s ON s.student_id = e.enrollment_student_id
+     LEFT JOIN users u ON u.user_id = e.enrollment_submitted_by
+     WHERE e.enrollment_id = ?"
 );
-$stmt->execute([$enrecId]);
+$stmt->execute([$enrollmentId]);
 $app = $stmt->fetch();
 
 if (!$app) {
@@ -30,26 +31,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // checkbox to have actually been submitted. Reject doesn't require it,
     // since rejecting doesn't claim the documents were verified.
     if ($action === 'approve' && empty($_POST['confirmed_review'])) {
-        header('Location: admissions_view.php?id=' . $enrecId . '&error=must_confirm');
+        header('Location: admissions_view.php?id=' . $enrollmentId . '&error=must_confirm');
         exit;
     }
 
     if (in_array($action, ['approve', 'reject'], true)) {
         $newStatus = $action === 'approve' ? 'approved' : 'rejected';
+        // $loggedInUserId here is the staff_id (see staff_auth_check.php)
         $stmt = $pdo->prepare(
-            'UPDATE enrollment_records
-             SET enrec_status = ?, enrec_reviewed_by = ?, enrec_reviewed_at = NOW()
-             WHERE enrec_id = ?'
+            'UPDATE enrollments
+             SET enrollment_status = ?, enrollment_reviewed_by = ?, enrollment_reviewed_at = NOW()
+             WHERE enrollment_id = ?'
         );
-        $stmt->execute([$newStatus, $loggedInUserId, $enrecId]);
+        $stmt->execute([$newStatus, $loggedInUserId, $enrollmentId]);
         header('Location: admissions.php?updated=1');
         exit;
     }
 }
 
-// ===== THIS STUDENT'S UPLOADED DOCUMENTS =====
-$docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_user_id = ? ORDER BY doc_type');
-$docsStmt->execute([$app['enrec_user_id']]);
+// ===== THIS ENROLLMENT'S UPLOADED DOCUMENTS =====
+$docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_enrollment_id = ? ORDER BY doc_type');
+$docsStmt->execute([$enrollmentId]);
 $documents = $docsStmt->fetchAll();
 
 $statusStyles = [
@@ -66,10 +68,10 @@ ob_start();
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
         <h1 class="text-2xl font-bold text-gray-900 mb-1">
-          <?= htmlspecialchars($app['enrec_first_name'] . ' ' . $app['enrec_last_name']) ?>
+          <?= htmlspecialchars($app['student_first_name'] . ' ' . $app['student_last_name']) ?>
         </h1>
-        <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrec_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-          <?= htmlspecialchars(strtoupper($app['enrec_status'])) ?>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
+          <?= htmlspecialchars(strtoupper($app['enrollment_status'])) ?>
         </span>
       </div>
       <a href="admissions.php" class="text-sm font-medium text-primary hover:underline shrink-0">
@@ -88,17 +90,17 @@ ob_start();
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
-      <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_lrn']) ?></span></div>
+      <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_lrn']) ?></span></div>
       <div><span class="text-gray-500">Email:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['user_email']) ?></span></div>
-      <div><span class="text-gray-500">Birth Date:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(date('M j, Y', strtotime($app['enrec_birth_date']))) ?></span></div>
-      <div><span class="text-gray-500">Sex:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(ucfirst($app['enrec_sex'])) ?></span></div>
-      <div><span class="text-gray-500">Grade Level:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_grade_level']) ?></span></div>
-      <?php if ($app['enrec_strand']): ?>
-        <div><span class="text-gray-500">Strand:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_strand']) ?></span></div>
+      <div><span class="text-gray-500">Birth Date:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(date('M j, Y', strtotime($app['student_birth_date']))) ?></span></div>
+      <div><span class="text-gray-500">Sex:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(ucfirst($app['student_sex'])) ?></span></div>
+      <div><span class="text-gray-500">Grade Level:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_grade_level']) ?></span></div>
+      <?php if ($app['enrollment_strand']): ?>
+        <div><span class="text-gray-500">Strand:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_strand']) ?></span></div>
       <?php endif; ?>
-      <div class="md:col-span-2"><span class="text-gray-500">Address:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_address']) ?></span></div>
-      <div class="md:col-span-2"><span class="text-gray-500">Last School Attended:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_last_school_attended']) ?></span></div>
-      <div><span class="text-gray-500">General Average:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_general_average']) ?></span></div>
+      <div class="md:col-span-2"><span class="text-gray-500">Address:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_address']) ?></span></div>
+      <div class="md:col-span-2"><span class="text-gray-500">Last School Attended:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_last_school_attended']) ?></span></div>
+      <div><span class="text-gray-500">General Average:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_general_average']) ?></span></div>
     </div>
   </div>
 
@@ -126,7 +128,7 @@ ob_start();
   </div>
 
   <!-- ===== APPROVE/REJECT ACTIONS ===== -->
-  <?php if ($app['enrec_status'] === 'submitted'): ?>
+  <?php if ($app['enrollment_status'] === 'submitted'): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
       <label class="flex items-start gap-3 mb-5 cursor-pointer">
         <input type="checkbox" id="confirm-review" class="mt-1 w-4 h-4 rounded accent-primary">

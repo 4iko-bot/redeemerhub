@@ -1,63 +1,120 @@
 <?php
 $allowedRoles = ['registrar'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
-$enrecId = (int) ($_GET['id'] ?? 0);
+$studentId = (int) ($_GET['id'] ?? 0);
 $from = $_GET['from'] ?? 'records'; // 'enrolled' or 'records' — controls breadcrumb/back target
 $backHref = $from === 'enrolled' ? 'enrolled_students.php' : 'student_records.php';
 $backLabel = $from === 'enrolled' ? 'Enrolled Students' : 'Student Records';
 
 $message = '';
 
+// Resolve this student's most recent enrollment row (any school year) —
+// that's what "current status" means on an archive page like this one.
+function getLatestEnrollment(PDO $pdo, int $studentId) {
+    $stmt = $pdo->prepare(
+        'SELECT * FROM enrollments WHERE enrollment_student_id = ? ORDER BY enrollment_sy_id DESC LIMIT 1'
+    );
+    $stmt->execute([$studentId]);
+    return $stmt->fetch();
+}
+
 // ===== HANDLE STUDENT NUMBER + ENROLLMENT STATUS UPDATES =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $latestForUpdate = getLatestEnrollment($pdo, $studentId);
+
     if (isset($_POST['student_number'])) {
         $newNumber = trim($_POST['student_number']);
-        $stmt = $pdo->prepare('UPDATE enrollment_records SET enrec_student_number = ? WHERE enrec_id = ?');
-        $stmt->execute([$newNumber !== '' ? $newNumber : null, $enrecId]);
+        $stmt = $pdo->prepare('UPDATE students SET student_number = ? WHERE student_id = ?');
+        $stmt->execute([$newNumber !== '' ? $newNumber : null, $studentId]);
         $message = 'Student number updated.';
     }
-    if (isset($_POST['enrollment_status'])) {
+    if (isset($_POST['enrollment_status']) && $latestForUpdate) {
         $newStatus = $_POST['enrollment_status'];
         if (in_array($newStatus, ['pending', 'enrolled', 'transferred', 'dropped_out', 'graduated'], true)) {
-            $stmt = $pdo->prepare('UPDATE enrollment_records SET enrec_enrollment_status = ? WHERE enrec_id = ?');
-            $stmt->execute([$newStatus, $enrecId]);
+            $stmt = $pdo->prepare('UPDATE enrollments SET enrollment_enrollment_status = ? WHERE enrollment_id = ?');
+            $stmt->execute([$newStatus, $latestForUpdate['enrollment_id']]);
             $message = 'Enrollment status updated to ' . strtoupper(str_replace('_', ' ', $newStatus)) . '.';
         }
     }
-    header('Location: student_record_view.php?id=' . $enrecId . '&from=' . $from . '&saved=1');
+    header('Location: student_record_view.php?id=' . $studentId . '&from=' . $from . '&saved=1');
     exit;
 }
 
-$stmt = $pdo->prepare(
-    "SELECT er.*, u.user_email, u.user_phone
-     FROM enrollment_records er
-     JOIN users u ON u.user_id = er.enrec_user_id
-     WHERE er.enrec_id = ?"
-);
-$stmt->execute([$enrecId]);
-$student = $stmt->fetch();
+$stmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
+$stmt->execute([$studentId]);
+$studentRow = $stmt->fetch();
 
-if (!$student) {
+if (!$studentRow) {
     header('Location: ' . $backHref);
     exit;
 }
 
-// ===== DOCUMENTS =====
-$docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_user_id = ? ORDER BY doc_type');
-$docsStmt->execute([$student['enrec_user_id']]);
-$documents = $docsStmt->fetchAll();
+$enrollment = getLatestEnrollment($pdo, $studentId);
+
+$submitterEmail = null;
+if ($enrollment && $enrollment['enrollment_submitted_by']) {
+    $uStmt = $pdo->prepare('SELECT user_email FROM users WHERE user_id = ?');
+    $uStmt->execute([$enrollment['enrollment_submitted_by']]);
+    $submitterEmail = $uStmt->fetchColumn();
+}
+
+$guardianRows = ['father' => null, 'mother' => null, 'guardian' => null];
+$gStmt = $pdo->prepare('SELECT * FROM guardians WHERE guardian_student_id = ?');
+$gStmt->execute([$studentId]);
+foreach ($gStmt->fetchAll() as $g) {
+    $guardianRows[$g['guardian_relationship']] = $g;
+}
+
+// ===== DOCUMENTS (this student's most recent enrollment) =====
+$documents = [];
+if ($enrollment) {
+    $docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_enrollment_id = ? ORDER BY doc_type');
+    $docsStmt->execute([$enrollment['enrollment_id']]);
+    $documents = $docsStmt->fetchAll();
+}
 
 // ===== LATEST TUITION PAYMENT (for reference) =====
-$payStmt = $pdo->prepare(
-    "SELECT * FROM payments WHERE paym_user_id = ? AND paym_fee_type = 'tuition'
-     ORDER BY paym_uploaded_at DESC LIMIT 1"
-);
-$payStmt->execute([$student['enrec_user_id']]);
-$latestPayment = $payStmt->fetch();
+$latestPayment = null;
+if ($enrollment) {
+    $payStmt = $pdo->prepare(
+        "SELECT * FROM payments WHERE paym_enrollment_id = ? AND paym_fee_type = 'tuition'
+         ORDER BY paym_uploaded_at DESC LIMIT 1"
+    );
+    $payStmt->execute([$enrollment['enrollment_id']]);
+    $latestPayment = $payStmt->fetch();
+}
+
+// Merge into a single $student array so the render section below (which
+// mirrors the old enrollment_records field layout) needs minimal changes.
+$student = array_merge($studentRow, [
+    'user_email' => $submitterEmail,
+    'enrec_status' => $enrollment['enrollment_status'] ?? 'draft',
+    'enrec_enrollment_status' => $enrollment['enrollment_enrollment_status'] ?? 'pending',
+    'enrec_grade_level' => $enrollment['enrollment_grade_level'] ?? '—',
+    'enrec_strand' => $enrollment['enrollment_strand'] ?? null,
+    'enrec_last_school_attended' => $enrollment['enrollment_last_school_attended'] ?? null,
+    'enrec_school_address' => $enrollment['enrollment_school_address'] ?? null,
+    'enrec_general_average' => $enrollment['enrollment_general_average'] ?? null,
+    'enrec_reasons_for_leaving' => $enrollment['enrollment_reasons_for_leaving'] ?? null,
+    'enrec_first_name' => $studentRow['student_first_name'],
+    'enrec_last_name' => $studentRow['student_last_name'],
+    'enrec_middle_name' => $studentRow['student_middle_name'],
+    'enrec_lrn' => $studentRow['student_lrn'],
+    'enrec_birth_date' => $studentRow['student_birth_date'],
+    'enrec_sex' => $studentRow['student_sex'],
+    'enrec_religion' => $studentRow['student_religion'],
+    'enrec_address' => $studentRow['student_address'],
+    'enrec_student_number' => $studentRow['student_number'],
+    'enrec_father_name' => $guardianRows['father']['guardian_name'] ?? null,
+    'enrec_father_occupation' => $guardianRows['father']['guardian_occupation'] ?? null,
+    'enrec_mother_name' => $guardianRows['mother']['guardian_name'] ?? null,
+    'enrec_mother_occupation' => $guardianRows['mother']['guardian_occupation'] ?? null,
+    'enrec_guardian_name' => $guardianRows['guardian']['guardian_name'] ?? null,
+    'enrec_guardian_relationship' => $guardianRows['guardian'] ? 'Guardian' : null,
+]);
 
 $appStatusStyles = [
     'draft' => 'bg-gray-100 text-gray-600',

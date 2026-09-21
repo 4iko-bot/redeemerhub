@@ -1,7 +1,6 @@
 <?php
 $allowedRoles = ['treasury'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 
 $refDir = __DIR__ . '/../uploads/fee_references/';

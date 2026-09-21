@@ -1,28 +1,31 @@
 <?php
 $allowedRoles = ['admissions'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+
+require_once __DIR__ . '/../includes/school_year.php';
+$currentSy = get_current_school_year($pdo);
 
 // ===== FILTERS =====
 $search = trim($_GET['search'] ?? '');
 $statusFilter = $_GET['status'] ?? '';
 
-$sql = "SELECT er.*, u.user_email
-        FROM enrollment_records er
-        JOIN users u ON u.user_id = er.enrec_user_id
-        WHERE er.enrec_status != 'draft'";
-$params = [];
+$sql = "SELECT e.*, s.student_first_name, s.student_last_name, s.student_lrn, u.user_email
+        FROM enrollments e
+        JOIN students s ON s.student_id = e.enrollment_student_id
+        LEFT JOIN users u ON u.user_id = e.enrollment_submitted_by
+        WHERE e.enrollment_sy_id = ? AND e.enrollment_status != 'draft'";
+$params = [$currentSy['sy_id']];
 
 if ($search !== '') {
-    $sql .= ' AND (er.enrec_first_name LIKE ? OR er.enrec_last_name LIKE ? OR er.enrec_lrn LIKE ?)';
+    $sql .= ' AND (s.student_first_name LIKE ? OR s.student_last_name LIKE ? OR s.student_lrn LIKE ?)';
     $params[] = "%$search%";
     $params[] = "%$search%";
     $params[] = "%$search%";
 }
 if (in_array($statusFilter, ['submitted', 'approved', 'rejected'], true)) {
-    $sql .= ' AND er.enrec_status = ?';
+    $sql .= ' AND e.enrollment_status = ?';
     $params[] = $statusFilter;
 }
 
@@ -30,24 +33,25 @@ if (in_array($statusFilter, ['submitted', 'approved', 'rejected'], true)) {
 // first reviewed). Already-resolved ones sort newest-first since order
 // doesn't matter once they're no longer actionable.
 $sql .= " ORDER BY
-    CASE WHEN er.enrec_status = 'submitted' THEN 0 ELSE 1 END,
-    CASE WHEN er.enrec_status = 'submitted' THEN er.enrec_created_at END ASC,
-    er.enrec_created_at DESC";
+    CASE WHEN e.enrollment_status = 'submitted' THEN 0 ELSE 1 END,
+    CASE WHEN e.enrollment_status = 'submitted' THEN e.enrollment_created_at END ASC,
+    e.enrollment_created_at DESC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $applications = $stmt->fetchAll();
 
-// ===== STATS =====
-$statsStmt = $pdo->query(
+// ===== STATS (this school year only) =====
+$statsStmt = $pdo->prepare(
     "SELECT
         COUNT(*) AS total,
-        SUM(enrec_status = 'submitted') AS pending,
-        SUM(enrec_status = 'approved') AS approved,
-        SUM(enrec_status = 'rejected') AS rejected
-     FROM enrollment_records
-     WHERE enrec_status != 'draft'"
+        SUM(enrollment_status = 'submitted') AS pending,
+        SUM(enrollment_status = 'approved') AS approved,
+        SUM(enrollment_status = 'rejected') AS rejected
+     FROM enrollments
+     WHERE enrollment_sy_id = ? AND enrollment_status != 'draft'"
 );
+$statsStmt->execute([$currentSy['sy_id']]);
 $stats = $statsStmt->fetch();
 
 $statusStyles = [
@@ -127,19 +131,19 @@ ob_start();
           <?php foreach ($applications as $app): ?>
             <tr class="hover:bg-gray-50">
               <td class="px-5 py-3">
-                <p class="font-medium text-gray-900"><?= htmlspecialchars($app['enrec_first_name'] . ' ' . $app['enrec_last_name']) ?></p>
+                <p class="font-medium text-gray-900"><?= htmlspecialchars($app['student_first_name'] . ' ' . $app['student_last_name']) ?></p>
                 <p class="text-xs text-gray-500"><?= htmlspecialchars($app['user_email']) ?></p>
               </td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($app['enrec_grade_level']) ?></td>
-              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y', strtotime($app['enrec_created_at']))) ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($app['enrollment_grade_level']) ?></td>
+              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y', strtotime($app['enrollment_created_at']))) ?></td>
               <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrec_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-                  <?= htmlspecialchars(strtoupper($app['enrec_status'])) ?>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
+                  <?= htmlspecialchars(strtoupper($app['enrollment_status'])) ?>
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
-                <a href="admissions_view.php?id=<?= $app['enrec_id'] ?>" class="<?= $app['enrec_status'] === 'submitted' ? 'bg-primary hover:bg-primary-hover text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50' ?> font-medium text-xs px-3 py-1.5 rounded-lg transition-colors inline-block">
-                  <?= $app['enrec_status'] === 'submitted' ? 'Review Application' : 'View Details' ?>
+                <a href="admissions_view.php?id=<?= $app['enrollment_id'] ?>" class="<?= $app['enrollment_status'] === 'submitted' ? 'bg-primary hover:bg-primary-hover text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50' ?> font-medium text-xs px-3 py-1.5 rounded-lg transition-colors inline-block">
+                  <?= $app['enrollment_status'] === 'submitted' ? 'Review Application' : 'View Details' ?>
                 </a>
               </td>
             </tr>

@@ -1,25 +1,35 @@
 <?php
 $allowedRoles = ['treasury'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
-$students = $pdo->query(
-    "SELECT user_id, user_first_name, user_last_name, user_email
-     FROM users WHERE user_role = 'student' ORDER BY user_last_name"
-)->fetchAll();
+require_once __DIR__ . '/../includes/school_year.php';
+$currentSy = get_current_school_year($pdo);
+
+// Search across students who have an enrollment on file for the current
+// school year, since a manual payment needs to attach to a specific child's
+// enrollment (not just a login account — a parent may have several kids).
+$students = $pdo->prepare(
+    "SELECT s.student_id, s.student_first_name, s.student_last_name, s.student_lrn,
+            e.enrollment_id, e.enrollment_grade_level, e.enrollment_submitted_by
+     FROM students s
+     JOIN enrollments e ON e.enrollment_student_id = s.student_id AND e.enrollment_sy_id = ?
+     ORDER BY s.student_last_name"
+);
+$students->execute([$currentSy['sy_id']]);
+$students = $students->fetchAll();
 
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $studentId = (int) ($_POST['student_id'] ?? 0);
+    $enrollmentId = (int) ($_POST['student_id'] ?? 0); // hidden field carries enrollment_id, see JS below
     $feeType   = $_POST['fee_type'] ?? '';
     $method    = $_POST['method'] ?? '';
     $amount    = $_POST['amount'] ?? '';
     $refNumber = trim($_POST['reference_number'] ?? '');
 
-    if (!$studentId) $errors[] = 'Please select a student from the search results.';
+    if (!$enrollmentId) $errors[] = 'Please select a student from the search results.';
     if (!in_array($feeType, ['tuition', 'books', 'uniform'], true)) $errors[] = 'Please select a fee type.';
     if (!in_array($method, ['Cash', 'Check', 'BDO', 'BPI', 'Gcash'], true)) $errors[] = 'Please select a payment method.';
     if (!is_numeric($amount) || $amount <= 0) $errors[] = 'Please enter a valid amount.';
@@ -28,6 +38,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!isset($_FILES['receipt']) || $_FILES['receipt']['error'] !== UPLOAD_ERR_OK) {
         $errors[] = 'Please attach a scanned copy of the receipt/proof.';
+    }
+
+    $enrollmentRow = null;
+    if ($enrollmentId) {
+        $eStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_id = ?');
+        $eStmt->execute([$enrollmentId]);
+        $enrollmentRow = $eStmt->fetch();
+        if (!$enrollmentRow) {
+            $errors[] = 'That student/enrollment could not be found. Please search again.';
+        }
     }
 
     if (empty($errors)) {
@@ -40,16 +60,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $uploadDir = __DIR__ . '/../uploads/payments/';
             if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
-            $safeName = 'manual-' . $studentId . '-' . time() . '.' . $ext;
+            $safeName = 'manual-' . $enrollmentId . '-' . time() . '.' . $ext;
             $destPath = $uploadDir . $safeName;
 
             if (move_uploaded_file($file['tmp_name'], $destPath)) {
                 $relativePath = 'uploads/payments/' . $safeName;
+                // paym_user_id = the account this payment belongs to (whoever
+                // submitted the enrollment); paym_reviewed_by = the staff
+                // member entering it, already verified since it's in-person.
                 $stmt = $pdo->prepare(
-                    'INSERT INTO payments (paym_user_id, paym_fee_type, paym_plan, paym_reference_number, paym_file_path, paym_amount, paym_status, paym_reviewed_by, paym_reviewed_at)
-                     VALUES (?, ?, ?, ?, ?, ?, "verified", ?, NOW())'
+                    'INSERT INTO payments (paym_user_id, paym_enrollment_id, paym_fee_type, paym_plan, paym_reference_number, paym_file_path, paym_amount, paym_status, paym_reviewed_by, paym_reviewed_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, "verified", ?, NOW())'
                 );
-                $stmt->execute([$studentId, $feeType, $method, $refNumber !== '' ? $refNumber : null, $relativePath, $amount, $loggedInUserId]);
+                $stmt->execute([
+                    $enrollmentRow['enrollment_submitted_by'], $enrollmentId, $feeType, $method,
+                    $refNumber !== '' ? $refNumber : null, $relativePath, $amount, $loggedInUserId,
+                ]);
                 header('Location: payment_transactions.php?added=1');
                 exit;
             } else {
@@ -140,9 +166,11 @@ ob_start();
 </div>
 
 <script>
+  // "id" here is the ENROLLMENT id, not a login account id — a manual
+  // payment attaches to a specific child's current-year enrollment.
   const students = <?= json_encode(array_map(fn($s) => [
-      'id' => $s['user_id'],
-      'label' => $s['user_last_name'] . ', ' . $s['user_first_name'] . ' — ' . $s['user_email'],
+      'id' => $s['enrollment_id'],
+      'label' => $s['student_last_name'] . ', ' . $s['student_first_name'] . ' — ' . $s['enrollment_grade_level'] . ' (LRN ' . $s['student_lrn'] . ')',
   ], $students)) ?>;
 
   const searchInput = document.getElementById('student-search');

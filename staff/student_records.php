@@ -1,28 +1,34 @@
 <?php
 $allowedRoles = ['registrar'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
 $search = trim($_GET['search'] ?? '');
 $statusFilter = $_GET['status'] ?? '';
 
-$sql = "SELECT er.*, u.user_email
-        FROM enrollment_records er
-        JOIN users u ON u.user_id = er.enrec_user_id
+// Full archive: one row per student (ever), showing their most recent
+// school year's enrollment status/grade — not scoped to just this year.
+$sql = "SELECT s.*, e.enrollment_id, e.enrollment_status, e.enrollment_enrollment_status, e.enrollment_grade_level, u.user_email
+        FROM students s
+        LEFT JOIN enrollments e ON e.enrollment_id = (
+            SELECT e2.enrollment_id FROM enrollments e2
+            WHERE e2.enrollment_student_id = s.student_id
+            ORDER BY e2.enrollment_sy_id DESC LIMIT 1
+        )
+        LEFT JOIN users u ON u.user_id = e.enrollment_submitted_by
         WHERE 1=1";
 $params = [];
 
 if ($search !== '') {
-    $sql .= ' AND (er.enrec_first_name LIKE ? OR er.enrec_last_name LIKE ? OR er.enrec_lrn LIKE ? OR er.enrec_student_number LIKE ?)';
+    $sql .= ' AND (s.student_first_name LIKE ? OR s.student_last_name LIKE ? OR s.student_lrn LIKE ? OR s.student_number LIKE ?)';
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if ($statusFilter !== '') {
-    $sql .= ' AND er.enrec_enrollment_status = ?';
+    $sql .= ' AND e.enrollment_enrollment_status = ?';
     $params[] = $statusFilter;
 }
-$sql .= ' ORDER BY er.enrec_last_name, er.enrec_first_name';
+$sql .= ' ORDER BY s.student_last_name, s.student_first_name';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -88,18 +94,18 @@ ob_start();
           <?php foreach ($records as $r): ?>
             <tr class="hover:bg-gray-50">
               <td class="px-5 py-3">
-                <p class="font-medium text-gray-900"><?= htmlspecialchars($r['enrec_first_name'] . ' ' . $r['enrec_last_name']) ?></p>
+                <p class="font-medium text-gray-900"><?= htmlspecialchars($r['student_first_name'] . ' ' . $r['student_last_name']) ?></p>
                 <p class="text-xs text-gray-500"><?= htmlspecialchars($r['user_email']) ?></p>
               </td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['enrec_student_number'] ?: '—') ?></td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['enrec_grade_level']) ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['student_number'] ?: '—') ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['enrollment_grade_level'] ?? '—') ?></td>
               <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$r['enrec_enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-                  <?= htmlspecialchars(strtoupper(str_replace('_', ' ', $r['enrec_enrollment_status']))) ?>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$r['enrollment_enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
+                  <?= htmlspecialchars(strtoupper(str_replace('_', ' ', $r['enrollment_enrollment_status'] ?? 'pending'))) ?>
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
-                <a href="student_record_view.php?id=<?= $r['enrec_id'] ?>&from=records" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                <a href="student_record_view.php?id=<?= $r['student_id'] ?>&from=records" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                   View Record
                 </a>
               </td>

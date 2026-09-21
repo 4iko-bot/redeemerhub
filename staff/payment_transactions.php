@@ -1,7 +1,6 @@
 <?php
 $allowedRoles = ['treasury'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
@@ -14,13 +13,19 @@ $statusFilter = $_GET['status'] ?? '';
 $dateFrom = $_GET['date_from'] ?? '';
 $dateTo = $_GET['date_to'] ?? '';
 
-$sql = "SELECT p.*, u.user_first_name, u.user_last_name, u.user_email
-        FROM payments p JOIN users u ON u.user_id = p.paym_user_id
+// Show the CHILD's name (the one actually being paid for) with the paying
+// account's email alongside it for contact purposes.
+$sql = "SELECT p.*, u.user_email,
+               s.student_first_name, s.student_last_name
+        FROM payments p
+        LEFT JOIN users u ON u.user_id = p.paym_user_id
+        LEFT JOIN enrollments e ON e.enrollment_id = p.paym_enrollment_id
+        LEFT JOIN students s ON s.student_id = e.enrollment_student_id
         WHERE 1=1";
 $params = [];
 
 if ($search !== '') {
-    $sql .= ' AND (u.user_first_name LIKE ? OR u.user_last_name LIKE ? OR u.user_email LIKE ?)';
+    $sql .= ' AND (s.student_first_name LIKE ? OR s.student_last_name LIKE ? OR u.user_email LIKE ?)';
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if (in_array($statusFilter, ['pending', 'verified', 'rejected'], true)) {
@@ -141,7 +146,7 @@ ob_start();
           <?php foreach ($transactions as $t): ?>
             <tr class="hover:bg-gray-50">
               <td class="px-5 py-3">
-                <p class="font-medium text-gray-900"><?= htmlspecialchars($t['user_first_name'] . ' ' . $t['user_last_name']) ?></p>
+                <p class="font-medium text-gray-900"><?= htmlspecialchars(trim(($t['student_first_name'] ?? '') . ' ' . ($t['student_last_name'] ?? '')) ?: 'Unknown student') ?></p>
                 <p class="text-xs text-gray-500"><?= htmlspecialchars($t['user_email']) ?></p>
               </td>
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars(ucfirst($t['paym_fee_type'])) ?></td>

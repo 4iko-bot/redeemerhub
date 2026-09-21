@@ -1,9 +1,11 @@
 <?php
 $allowedRoles = ['registrar'];
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/allow_role.php';
+require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+
+require_once __DIR__ . '/../includes/school_year.php';
+$currentSy = get_current_school_year($pdo);
 
 $elementaryGrades = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6'];
 $jhsGrades = ['Grade 7','Grade 8','Grade 9','Grade 10'];
@@ -12,36 +14,38 @@ $shsGrades = ['Grade 11','Grade 12'];
 $search = trim($_GET['search'] ?? '');
 $gradeFilter = trim($_GET['grade'] ?? '');
 
-$sql = "SELECT er.*, u.user_email
-        FROM enrollment_records er
-        JOIN users u ON u.user_id = er.enrec_user_id
-        WHERE er.enrec_enrollment_status = 'enrolled'";
-$params = [];
+$sql = "SELECT e.*, s.student_first_name, s.student_last_name, s.student_lrn, s.student_number, u.user_email
+        FROM enrollments e
+        JOIN students s ON s.student_id = e.enrollment_student_id
+        LEFT JOIN users u ON u.user_id = e.enrollment_submitted_by
+        WHERE e.enrollment_sy_id = ? AND e.enrollment_enrollment_status = 'enrolled'";
+$params = [$currentSy['sy_id']];
 
 if ($search !== '') {
-    $sql .= ' AND (er.enrec_first_name LIKE ? OR er.enrec_last_name LIKE ? OR er.enrec_lrn LIKE ? OR er.enrec_student_number LIKE ?)';
+    $sql .= ' AND (s.student_first_name LIKE ? OR s.student_last_name LIKE ? OR s.student_lrn LIKE ? OR s.student_number LIKE ?)';
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if ($gradeFilter !== '') {
-    $sql .= ' AND er.enrec_grade_level = ?';
+    $sql .= ' AND e.enrollment_grade_level = ?';
     $params[] = $gradeFilter;
 }
-$sql .= ' ORDER BY er.enrec_last_name, er.enrec_first_name';
+$sql .= ' ORDER BY s.student_last_name, s.student_first_name';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $students = $stmt->fetchAll();
 
-// ===== STATS BY GRADE BAND =====
-$statsStmt = $pdo->query(
+// ===== STATS BY GRADE BAND (this school year) =====
+$statsStmt = $pdo->prepare(
     "SELECT
         COUNT(*) AS total,
-        SUM(enrec_grade_level IN ('Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6')) AS elementary,
-        SUM(enrec_grade_level IN ('Grade 7','Grade 8','Grade 9','Grade 10')) AS jhs,
-        SUM(enrec_grade_level IN ('Grade 11','Grade 12')) AS shs
-     FROM enrollment_records
-     WHERE enrec_enrollment_status = 'enrolled'"
+        SUM(enrollment_grade_level IN ('Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6')) AS elementary,
+        SUM(enrollment_grade_level IN ('Grade 7','Grade 8','Grade 9','Grade 10')) AS jhs,
+        SUM(enrollment_grade_level IN ('Grade 11','Grade 12')) AS shs
+     FROM enrollments
+     WHERE enrollment_sy_id = ? AND enrollment_enrollment_status = 'enrolled'"
 );
+$statsStmt->execute([$currentSy['sy_id']]);
 $stats = $statsStmt->fetch();
 
 $gradeLevels = array_merge($elementaryGrades, $jhsGrades, $shsGrades);
@@ -115,14 +119,14 @@ ob_start();
           <?php foreach ($students as $s): ?>
             <tr class="hover:bg-gray-50">
               <td class="px-5 py-3">
-                <p class="font-medium text-gray-900"><?= htmlspecialchars($s['enrec_first_name'] . ' ' . $s['enrec_last_name']) ?></p>
+                <p class="font-medium text-gray-900"><?= htmlspecialchars($s['student_first_name'] . ' ' . $s['student_last_name']) ?></p>
                 <p class="text-xs text-gray-500"><?= htmlspecialchars($s['user_email']) ?></p>
               </td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrec_lrn']) ?></td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrec_grade_level']) ?></td>
-              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($s['enrec_strand'] ?: '—') ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['student_lrn']) ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrollment_grade_level']) ?></td>
+              <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($s['enrollment_strand'] ?: '—') ?></td>
               <td class="px-5 py-3 text-right">
-                <a href="student_record_view.php?id=<?= $s['enrec_id'] ?>&from=enrolled" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                <a href="student_record_view.php?id=<?= $s['enrollment_student_id'] ?>&from=enrolled" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                   View Record
                 </a>
               </td>

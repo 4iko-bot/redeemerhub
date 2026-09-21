@@ -2,6 +2,7 @@
 // login.php
 session_start();
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/student_context.php';
 
 function role_redirect_path(string $role): string {
     switch ($role) {
@@ -11,6 +12,10 @@ function role_redirect_path(string $role): string {
             return 'staff/payment_verification.php';
         case 'registrar':
             return 'staff/enrolled_students.php';
+        case 'faculty':
+        case 'principal':
+        case 'ict_head':
+            return 'staff/admissions.php';
         default:
             return 'student/enrollment.php';
     }
@@ -31,18 +36,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($emailValue === '' || $password === '') {
         $errors[] = 'Please enter both your email and password.';
     } else {
+        // Staff and parent/student accounts now live in separate tables —
+        // try the parent/student table first, then staff.
         $stmt = $pdo->prepare('SELECT user_id, user_first_name, user_last_name, user_role, user_password FROM users WHERE user_email = ? LIMIT 1');
         $stmt->execute([$emailValue]);
-        $user = $stmt->fetch();
+        $account = $stmt->fetch();
+        $accountType = 'user';
 
-        if ($user && password_verify($password, $user['user_password'])) {
+        if (!$account) {
+            $staffStmt = $pdo->prepare('SELECT staff_id, staff_first_name, staff_last_name, staff_role, staff_password FROM staff WHERE staff_email = ? LIMIT 1');
+            $staffStmt->execute([$emailValue]);
+            $staffRow = $staffStmt->fetch();
+            if ($staffRow) {
+                $account = [
+                    'user_id'        => $staffRow['staff_id'],
+                    'user_first_name'=> $staffRow['staff_first_name'],
+                    'user_last_name' => $staffRow['staff_last_name'],
+                    'user_role'      => $staffRow['staff_role'],
+                    'user_password'  => $staffRow['staff_password'],
+                ];
+                $accountType = 'staff';
+            }
+        }
+
+        if ($account && password_verify($password, $account['user_password'])) {
             session_regenerate_id(true);
-            $_SESSION['user_id']        = $user['user_id'];
-            $_SESSION['user_role']      = $user['user_role'];
-            $_SESSION['user_name']      = $user['user_first_name'];
-            $_SESSION['user_last_name'] = $user['user_last_name'];
+            $_SESSION['user_type']      = $accountType;
+            $_SESSION['user_id']        = $account['user_id'];
+            $_SESSION['user_role']      = $account['user_role'];
+            $_SESSION['user_name']      = $account['user_first_name'];
+            $_SESSION['user_last_name'] = $account['user_last_name'];
 
-            header('Location: ' . role_redirect_path($user['user_role']));
+            if ($accountType === 'user') {
+                // Resolve which child this account should land on. If there's
+                // exactly one, pick it automatically; if there are zero or
+                // several, leave it unset so enrollment.php prompts the
+                // switcher/"add a child" flow instead of guessing.
+                $linked = get_linked_students($pdo, (int) $account['user_id']);
+                $_SESSION['active_student_id'] = count($linked) === 1 ? (int) $linked[0]['student_id'] : null;
+            }
+
+            header('Location: ' . role_redirect_path($account['user_role']));
             exit;
         } else {
             $errors[] = 'Invalid email or password.';

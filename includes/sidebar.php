@@ -7,6 +7,10 @@ function render_shell(array $options): void {
     $userName    = $options['userName'] ?? 'User';
     $userRole    = $options['userRole'] ?? 'student';
     $signOutHref = $options['signOutHref'] ?? '../logout.php';
+    // Child switcher — only meaningful for parent/student accounts, and only
+    // shown once the page has resolved which child (if any) is active.
+    $activeChildName = $options['activeChildName'] ?? null;
+    $showChildSwitcher = in_array(strtolower($userRole), ['student', 'parent'], true);
 
     // Which folder + file is the CURRENT page? (e.g. "student" / "enrollment.php")
     $currentDir  = basename(dirname($_SERVER['SCRIPT_NAME']));
@@ -105,6 +109,15 @@ function render_shell(array $options): void {
             <p class="text-xs text-gray-400"><?= htmlspecialchars(ucfirst($userRole)) ?></p>
           </div>
         </div>
+        <?php if ($showChildSwitcher): ?>
+          <a href="<?= $currentDir === 'student' ? 'select_student.php' : '../student/select_student.php' ?>" class="px-5 py-2.5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0 text-xs text-gray-300 hover:text-white hover:bg-white/5 transition-colors">
+            <span class="truncate">
+              <span class="text-gray-500">Viewing:</span>
+              <?= $activeChildName ? htmlspecialchars($activeChildName) : 'Select a child' ?>
+            </span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 shrink-0"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </a>
+        <?php endif; ?>
         <nav class="flex-1 py-4 overflow-y-auto min-h-0">
           <?php foreach ($visibleNavItems as $groupIndex => $group): ?>
             <div class="mb-5">

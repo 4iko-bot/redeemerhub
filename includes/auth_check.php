@@ -1,11 +1,11 @@
 <?php
-// includes/auth_check.php - confirm user is logged in
+// includes/auth_check.php - confirm a PARENT/STUDENT (not staff) is logged in
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (empty($_SESSION['user_id'])) {
+if (empty($_SESSION['user_id']) || ($_SESSION['user_type'] ?? '') !== 'user') {
     header('Location: ../login.php');
     exit;
 }

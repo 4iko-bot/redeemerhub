@@ -63,10 +63,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         session_regenerate_id(true);
+        $_SESSION['user_type'] = 'user';
         $_SESSION['user_id']   = $pdo->lastInsertId();
         $_SESSION['user_role'] = $values['role'];
         $_SESSION['user_name'] = $values['firstName'];
         $_SESSION['user_last_name'] = $values['lastName'];
+        // No child linked yet — enrollment.php detects this and starts the
+        // "add a child" flow instead of trying to load an existing record.
+        $_SESSION['active_student_id'] = null;
 
         header('Location: student/enrollment.php');
         exit;
@@ -116,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <!-- ===== ROLE SELECTOR ===== -->
         <div class="mb-5">
-          <label class="block text-sm font-medium text-gray-700 mb-2">
+          <label class="block text-sm font-medium text-gray-700 mb-2"> 
             I am a
           </label>
           <input type="hidden" name="role" id="role-input" value="<?= htmlspecialchars($values['role']) ?>">

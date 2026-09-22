@@ -7,10 +7,12 @@ function render_shell(array $options): void {
     $userName    = $options['userName'] ?? 'User';
     $userRole    = $options['userRole'] ?? 'student';
     $signOutHref = $options['signOutHref'] ?? '../logout.php';
-    // Child switcher — only meaningful for parent/student accounts, and only
-    // shown once the page has resolved which child (if any) is active.
     $activeChildName = $options['activeChildName'] ?? null;
-    $showChildSwitcher = in_array(strtolower($userRole), ['student', 'parent'], true);
+    // Only parent accounts juggle more than one student, so only they need a
+    // switcher. A student account always represents just the person signed
+    // in — showing "Viewing: ..." for them implies someone else's info might
+    // be on screen, which isn't true and isn't intuitive.
+    $showChildSwitcher = strtolower($userRole) === 'parent';
 
     // Friendly role names (so 'ict_head' shows as "ICT Head", not "Ict_head")
     $roleLabels = ['ict_head' => 'ICT Head'];
@@ -26,10 +28,10 @@ function render_shell(array $options): void {
         [
             'section' => 'REGISTRATION',
             'links' => [
-                ['folder' => 'student', 'file' => 'enrollment.php', 'label' => 'My Enrollment', 'roles' => ['student'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
-                ['folder' => 'student', 'file' => 'requirements.php', 'label' => 'Requirements', 'roles' => ['student'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
-                ['folder' => 'student', 'file' => 'payments.php', 'label' => 'Payments', 'roles' => ['student'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
-                ['folder' => 'student', 'file' => 'scholarship.php', 'label' => 'Apply for Scholarship', 'roles' => ['student'], 'accentColor' => '#A78BFA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M22 10 12 5 2 10l10 5 10-5Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M6 12v5c0 1.1 2.7 2 6 2s6-.9 6-2v-5" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'student', 'file' => 'enrollment.php', 'label' => 'Enrollment', 'roles' => ['student', 'parent'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'student', 'file' => 'requirements.php', 'label' => 'Requirements', 'roles' => ['student', 'parent'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'student', 'file' => 'payments.php', 'label' => 'Payments', 'roles' => ['student', 'parent'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'student', 'file' => 'scholarship.php', 'label' => 'Apply for Scholarship', 'roles' => ['student', 'parent'], 'accentColor' => '#A78BFA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M22 10 12 5 2 10l10 5 10-5Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M6 12v5c0 1.1 2.7 2 6 2s6-.9 6-2v-5" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
             ],
         ],
         [

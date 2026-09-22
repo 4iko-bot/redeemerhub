@@ -44,12 +44,77 @@ function clear_active_student(): void {
 
 // Links a newly-created student to the account that just created them, and
 // makes that student the active one. Used right after enrollment.php inserts
-// a brand-new `students` row.
+// a brand-new `students` row, and by the ICT Head's User Management page
+// when linking an account to an existing student record.
 function link_student_to_user(PDO $pdo, int $userId, int $studentId, string $relationship = 'guardian'): void {
     $stmt = $pdo->prepare(
         'INSERT INTO user_students (us_user_id, us_student_id, us_relationship) VALUES (?, ?, ?)'
     );
     $stmt->execute([$userId, $studentId, $relationship]);
     $_SESSION['active_student_id'] = $studentId;
+}
+
+// Looks up an EXISTING student record by LRN alone — used on the ICT Head's
+// User Management page when linking a parent/student account to an existing
+// student record. Staff verify identity in person, so LRN alone is enough
+// (unlike a self-serve parent flow, which would need more to confirm a
+// match).
+function find_student_by_lrn(PDO $pdo, string $lrn): ?array {
+    $stmt = $pdo->prepare(
+        'SELECT student_id, student_first_name, student_last_name, student_lrn FROM students WHERE student_lrn = ? LIMIT 1'
+    );
+    $stmt->execute([trim($lrn)]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+// Removes a link between an account and a student — e.g. an ICT Head
+// correcting a mistaken link. Safe to call even if no such link exists.
+function unlink_student_from_user(PDO $pdo, int $userId, int $studentId): void {
+    $stmt = $pdo->prepare('DELETE FROM user_students WHERE us_user_id = ? AND us_student_id = ?');
+    $stmt->execute([$userId, $studentId]);
+}
+
+// Resolves which student the session should be operating on right now,
+// self-healing where it safely can:
+// - an already-set, still-owned active_student_id is trusted as-is
+// - exactly one linked student (the common case for a 'student' account,
+//   which only ever represents the one person signed in) is auto-selected
+// Returns null when there's genuine ambiguity (0 or 2+ candidates) that only
+// the user can resolve — see require_active_student().
+function resolve_active_student(PDO $pdo, int $userId): ?int {
+    $active = get_active_student_id();
+    if ($active !== null && user_owns_student($pdo, $userId, $active)) {
+        return $active;
+    }
+
+    $linked = get_linked_students($pdo, $userId);
+    if (count($linked) === 1) {
+        $_SESSION['active_student_id'] = (int) $linked[0]['student_id'];
+        return $_SESSION['active_student_id'];
+    }
+
+    return null;
+}
+
+// Every student/parent page that needs an active child calls this right
+// after auth_check — it resolves one and returns it, or redirects and exits.
+// Where it sends an unresolved user depends on role: a 'student' account
+// only ever represents itself, so with zero children linked it goes
+// straight into its own registration form rather than a "pick a child"
+// screen that doesn't apply to it. A 'parent' (or a 'student' account with
+// an unexpected 2+ children) goes to the child picker.
+function require_active_student(PDO $pdo, int $userId, string $userRole): int {
+    $studentId = resolve_active_student($pdo, $userId);
+    if ($studentId !== null) {
+        return $studentId;
+    }
+
+    if (strtolower($userRole) === 'student') {
+        header('Location: enrollment.php?new=1');
+    } else {
+        header('Location: select_student.php');
+    }
+    exit;
 }
 ?>

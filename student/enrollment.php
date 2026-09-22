@@ -60,14 +60,24 @@ $student = null;
 $enrollment = null;
 $guardianRows = ['father' => null, 'mother' => null, 'guardian' => null];
 
+$isStudentRole = strtolower($loggedInUserRole) === 'student';
+
+// A student account only ever represents the one person signed in — it
+// should never see the "pick a child" screen. If it has no student record
+// yet, drop it straight into a blank form for itself (as if ?new=1 was
+// passed) instead of redirecting through select_student.php.
+if (!$newChildMode && $isStudentRole && empty(get_linked_students($pdo, $loggedInUserId))) {
+    $newChildMode = true;
+}
+
+// A student account can only ever register itself once — if it already has
+// a linked record, "new child" mode doesn't apply; just go edit that record.
+if ($newChildMode && $isStudentRole && !empty(get_linked_students($pdo, $loggedInUserId))) {
+    $newChildMode = false;
+}
+
 if (!$newChildMode) {
-    $studentId = get_active_student_id();
-    if (!$studentId) {
-        // Nobody selected yet (fresh signup, or an account with 0 or several
-        // children and no active choice) — send them to pick one or add one.
-        header('Location: select_student.php');
-        exit;
-    }
+    $studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
 
     $stmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
     $stmt->execute([$studentId]);
@@ -75,7 +85,7 @@ if (!$newChildMode) {
 
     if (!$student) {
         clear_active_student();
-        header('Location: select_student.php');
+        header('Location: ' . ($isStudentRole ? 'enrollment.php?new=1' : 'select_student.php'));
         exit;
     }
 
@@ -237,7 +247,11 @@ ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
 
-  <?php if ($newChildMode): ?>
+  <?php if ($newChildMode && $isStudentRole): ?>
+    <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
+      Let's get you registered — fill out the form below to start your enrollment.
+    </div>
+  <?php elseif ($newChildMode): ?>
     <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
       You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to your children</a>
     </div>

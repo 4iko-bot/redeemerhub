@@ -42,7 +42,7 @@ ob_start();
 <div class="p-6 md:p-8 max-w-3xl w-full mx-auto">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Your Children</h1>
-    <p class="text-gray-500 text-sm md:text-base">Switch between children linked to your account, or start a new enrollment.</p>
+    <p class="text-gray-500 text-sm md:text-base">Switch between children linked to your account, or start a new enrollment. If your child already has a record but it's not showing here, contact the ICT office to have it linked to your account.</p>
   </div>
 
   <?php if (isset($_GET['error'])): ?>

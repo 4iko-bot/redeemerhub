@@ -3,6 +3,7 @@ $allowedRoles = ['ict_head'];
 require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/student_context.php';
 
 $staffRoleOptions = ['faculty', 'registrar', 'admissions', 'treasury', 'principal', 'ict_head'];
 $message = '';
@@ -82,6 +83,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare('UPDATE users SET user_is_active = 1 - user_is_active WHERE user_id = ?');
             $stmt->execute([$userId]);
             $message = 'Account status updated.';
+        }
+    }
+
+    if ($action === 'link_student') {
+        $userId       = (int) ($_POST['user_id'] ?? 0);
+        $lrn          = trim($_POST['lrn'] ?? '');
+        $relationship = $_POST['relationship'] ?? '';
+
+        if (!$userId) {
+            $errors[] = 'Missing account.';
+        } elseif ($lrn === '') {
+            $errors[] = 'Please enter the student\'s LRN.';
+        } elseif (!in_array($relationship, ['self', 'father', 'mother', 'guardian'], true)) {
+            $errors[] = 'Please select a relationship.';
+        } else {
+            $match = find_student_by_lrn($pdo, $lrn);
+            if (!$match) {
+                $errors[] = "No student found with LRN $lrn.";
+            } elseif (user_owns_student($pdo, $userId, (int) $match['student_id'])) {
+                $errors[] = 'That student is already linked to this account.';
+            } else {
+                // link_student_to_user() also sets active_student_id in the
+                // session, but that's meaningless here — it's this staff
+                // member's session, not the parent/student's — so it's
+                // harmless, just a no-op side effect for this call site.
+                link_student_to_user($pdo, $userId, (int) $match['student_id'], $relationship);
+                $message = 'Linked ' . htmlspecialchars($match['student_first_name'] . ' ' . $match['student_last_name']) . ' (LRN ' . htmlspecialchars($match['student_lrn']) . ') to the account.';
+            }
+        }
+    }
+
+    if ($action === 'unlink_student') {
+        $userId    = (int) ($_POST['user_id'] ?? 0);
+        $studentId = (int) ($_POST['student_id'] ?? 0);
+        if ($userId && $studentId) {
+            unlink_student_from_user($pdo, $userId, $studentId);
+            $message = 'Student unlinked from the account.';
         }
     }
 }
@@ -199,6 +237,24 @@ if ($tab === 'accounts') {
     $userList = $userStmt->fetchAll();
 }
 
+// ===== LINKED CHILDREN, per account shown above (for the link/unlink modal) =====
+$linkedChildrenByUser = [];
+if ($tab === 'accounts' && !empty($userList)) {
+    $ids = array_column($userList, 'user_id');
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $childStmt = $pdo->prepare(
+        "SELECT us.us_user_id, us.us_relationship, s.student_id, s.student_first_name, s.student_last_name, s.student_lrn
+         FROM user_students us
+         JOIN students s ON s.student_id = us.us_student_id
+         WHERE us.us_user_id IN ($placeholders)
+         ORDER BY s.student_last_name, s.student_first_name"
+    );
+    $childStmt->execute($ids);
+    foreach ($childStmt->fetchAll() as $row) {
+        $linkedChildrenByUser[(int) $row['us_user_id']][] = $row;
+    }
+}
+
 // Totals for the tab badges (always unfiltered).
 $staffTotal = (int) $pdo->query('SELECT COUNT(*) FROM staff')->fetchColumn();
 $userTotal  = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
@@ -207,6 +263,7 @@ $roleLabels = [
     'faculty' => 'Faculty', 'registrar' => 'Registrar', 'admissions' => 'Admissions',
     'treasury' => 'Treasury', 'principal' => 'Principal', 'ict_head' => 'ICT Head',
 ];
+$relationshipLabels = ['self' => 'Self', 'father' => 'Father', 'mother' => 'Mother', 'guardian' => 'Guardian'];
 
 $hasFilters = $search !== '' || $statusFilter !== '' || $roleFilter !== '' || $typeFilter !== '';
 $shownCount = ($tab === 'staff') ? count($staffList) : count($userList);
@@ -425,13 +482,18 @@ ob_start();
               </td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y', strtotime($u['user_created_at']))) ?></td>
               <td class="px-5 py-3 text-right">
-                <form method="POST" class="inline-flex" onsubmit="return confirm('<?= $u['user_is_active'] ? 'Deactivate' : 'Reactivate' ?> this account?');">
-                  <input type="hidden" name="action" value="toggle_user_active">
-                  <input type="hidden" name="user_id" value="<?= $u['user_id'] ?>">
-                  <button type="submit" class="text-xs font-medium px-3 py-1.5 rounded-lg border <?= $u['user_is_active'] ? 'border-status-red-text text-status-red-text hover:bg-status-red-bg' : 'border-status-green-text text-status-green-text hover:bg-status-green-bg' ?> transition-colors">
-                    <?= $u['user_is_active'] ? 'Deactivate' : 'Reactivate' ?>
+                <div class="inline-flex items-center gap-2">
+                  <button type="button" onclick="document.getElementById('manageChildrenModal<?= $u['user_id'] ?>').classList.remove('hidden'); document.getElementById('manageChildrenModal<?= $u['user_id'] ?>').classList.add('flex');" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 transition-colors">
+                    Manage Children
                   </button>
-                </form>
+                  <form method="POST" class="inline-flex" onsubmit="return confirm('<?= $u['user_is_active'] ? 'Deactivate' : 'Reactivate' ?> this account?');">
+                    <input type="hidden" name="action" value="toggle_user_active">
+                    <input type="hidden" name="user_id" value="<?= $u['user_id'] ?>">
+                    <button type="submit" class="text-xs font-medium px-3 py-1.5 rounded-lg border <?= $u['user_is_active'] ? 'border-status-red-text text-status-red-text hover:bg-status-red-bg' : 'border-status-green-text text-status-green-text hover:bg-status-green-bg' ?> transition-colors">
+                      <?= $u['user_is_active'] ? 'Deactivate' : 'Reactivate' ?>
+                    </button>
+                  </form>
+                </div>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -441,6 +503,66 @@ ob_start();
     <p class="text-xs text-gray-400 mt-3">
       Deactivating a parent/student account blocks their login but keeps their enrollment, payment, and document history intact - use this once a student has graduated or a family has left the school.
     </p>
+
+    <!--PER-ROW "MANAGE CHILDREN" MODALS-->
+    <?php foreach ($userList as $u): ?>
+      <div id="manageChildrenModal<?= $u['user_id'] ?>" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl w-full max-w-md p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div>
+              <h3 class="text-lg font-bold text-gray-900">Manage Children</h3>
+              <p class="text-xs text-gray-500 mt-0.5"><?= htmlspecialchars($u['user_first_name'] . ' ' . $u['user_last_name']) ?> · <?= htmlspecialchars(ucfirst($u['user_role'])) ?> account</p>
+            </div>
+            <button type="button" onclick="document.getElementById('manageChildrenModal<?= $u['user_id'] ?>').classList.add('hidden'); document.getElementById('manageChildrenModal<?= $u['user_id'] ?>').classList.remove('flex');" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+          </div>
+
+          <?php $linkedChildren = $linkedChildrenByUser[(int) $u['user_id']] ?? []; ?>
+          <?php if (empty($linkedChildren)): ?>
+            <p class="text-sm text-gray-500 mb-4">No children linked to this account yet.</p>
+          <?php else: ?>
+            <div class="space-y-2 mb-4">
+              <?php foreach ($linkedChildren as $child): ?>
+                <div class="flex items-center justify-between gap-3 border border-gray-200 rounded-lg px-3 py-2">
+                  <div class="min-w-0">
+                    <p class="text-sm font-medium text-gray-900 truncate"><?= htmlspecialchars($child['student_first_name'] . ' ' . $child['student_last_name']) ?></p>
+                    <p class="text-xs text-gray-500">LRN <?= htmlspecialchars($child['student_lrn']) ?> · <?= htmlspecialchars($relationshipLabels[$child['us_relationship']] ?? ucfirst($child['us_relationship'])) ?></p>
+                  </div>
+                  <form method="POST" onsubmit="return confirm('Unlink this student from the account?');">
+                    <input type="hidden" name="action" value="unlink_student">
+                    <input type="hidden" name="user_id" value="<?= $u['user_id'] ?>">
+                    <input type="hidden" name="student_id" value="<?= $child['student_id'] ?>">
+                    <button type="submit" class="text-xs font-medium px-2.5 py-1 rounded-md border border-status-red-text text-status-red-text hover:bg-status-red-bg transition-colors shrink-0">Unlink</button>
+                  </form>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
+          <form method="POST" class="border-t border-gray-200 pt-4 space-y-3">
+            <input type="hidden" name="action" value="link_student">
+            <input type="hidden" name="user_id" value="<?= $u['user_id'] ?>">
+            <p class="text-xs font-semibold text-gray-500 tracking-wide">LINK A STUDENT TO THIS ACCOUNT</p>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Student LRN</label>
+              <input type="text" name="lrn" required maxlength="12" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="12-digit LRN" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Relationship</label>
+              <select name="relationship" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+                <option value="">Select</option>
+                <?php if ($u['user_role'] === 'student'): ?>
+                  <option value="self">Self</option>
+                <?php endif; ?>
+                <option value="father">Father</option>
+                <option value="mother">Mother</option>
+                <option value="guardian">Guardian</option>
+              </select>
+            </div>
+            <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium text-sm py-2 rounded-lg transition-colors">Link Student</button>
+          </form>
+        </div>
+      </div>
+    <?php endforeach; ?>
   <?php endif; ?>
 </div>
 

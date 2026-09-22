@@ -7,17 +7,13 @@ require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
 
 $currentSy = get_current_school_year($pdo);
-$studentId = get_active_student_id();
-if (!$studentId) {
-    header('Location: select_student.php');
-    exit;
-}
+$studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
 $studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
 $studentStmt->execute([$studentId]);
 $student = $studentStmt->fetch();
 if (!$student) {
     clear_active_student();
-    header('Location: select_student.php');
+    header('Location: ' . (strtolower($loggedInUserRole) === 'student' ? 'enrollment.php?new=1' : 'select_student.php'));
     exit;
 }
 $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');

@@ -7,20 +7,37 @@ require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
 
 $currentSy = get_current_school_year($pdo);
-$studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
 
-$studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
-$studentStmt->execute([$studentId]);
-$student = $studentStmt->fetch();
-if (!$student) {
-    clear_active_student();
-    header('Location: ' . (strtolower($loggedInUserRole) === 'student' ? 'enrollment.php?new=1' : 'select_student.php'));
+// Resolve without forcing a redirect — we want to show the checklist even
+// before the Registration Form is done, so people can see what to prepare.
+// A genuine "which child" ambiguity (a parent with 2+ linked children and no
+// active choice) still needs the picker; "haven't registered yet" doesn't.
+$studentId = resolve_active_student($pdo, $loggedInUserId);
+$student = null;
+$enrollment = null;
+
+if ($studentId === null && !empty(get_linked_students($pdo, $loggedInUserId))) {
+    header('Location: select_student.php');
     exit;
 }
 
-$enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
-$enrollStmt->execute([$studentId, $currentSy['sy_id']]);
-$enrollment = $enrollStmt->fetch();
+if ($studentId !== null) {
+    $studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
+    $studentStmt->execute([$studentId]);
+    $student = $studentStmt->fetch();
+
+    if (!$student) {
+        // Data integrity edge case (active_student_id pointed at a row that
+        // no longer exists) — fall back to the locked preview below rather
+        // than bouncing away.
+        clear_active_student();
+        $studentId = null;
+    } else {
+        $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
+        $enrollStmt->execute([$studentId, $currentSy['sy_id']]);
+        $enrollment = $enrollStmt->fetch();
+    }
+}
 
 //DOCUMENT DEFINITIONS =====
 $docConfig = [
@@ -165,7 +182,7 @@ if ($enrollment) {
     }
 }
 
-$currentStep = get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']);
+$currentStep = $studentId !== null ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
 
 $docs = [];
 foreach ($docConfig as $id => $config) {
@@ -215,7 +232,7 @@ ob_start();
           'upload_failed' => 'Upload failed. Please try again.',
           'too_large' => 'File is too large. Maximum size is 5MB.',
           'bad_type' => 'Invalid file type. Only PDF, JPG, and PNG are accepted.',
-          'no_registration' => 'Please save the Registration Form for this child first.',
+          'no_registration' => 'Please save the Registration Form first — uploads unlock once that\'s done.',
         ];
         echo htmlspecialchars($errorMessages[$_GET['error']] ?? 'Something went wrong. Please try again.');
       ?>
@@ -223,14 +240,19 @@ ob_start();
   <?php endif; ?>
 
   <?php if (!$registrationComplete): ?>
-  <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3">
+  <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3 flex-wrap">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5">
       <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
-    <p class="text-sm text-amber-800">
-      <span class="font-semibold">Please finish the Registration Form for this child first.</span>
-      Document uploads will be reviewed once the registration information is complete and saved.
-    </p>
+    <div class="flex-1 min-w-[200px]">
+      <p class="text-sm text-amber-800">
+        <span class="font-semibold">Here's what you'll need — uploads unlock once the Registration Form is saved.</span>
+        You can look through the list below and start gathering everything ahead of time.
+      </p>
+    </div>
+    <a href="enrollment.php<?= $studentId === null ? '?new=1' : '' ?>" class="shrink-0 bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">
+      <?= $studentId === null ? 'Start Registration Form' : 'Finish Registration Form' ?>
+    </a>
   </div>
   <?php endif; ?>
 
@@ -295,13 +317,21 @@ ob_start();
                 <input type="hidden" name="doc_type" value="<?= htmlspecialchars($doc['id']) ?>">
                 <button type="submit" class="text-status-red-text hover:bg-status-red-bg font-medium text-sm px-3 py-2 rounded-lg transition-colors">Remove</button>
               </form>
-            <?php else: ?>
+            <?php elseif ($registrationComplete): ?>
               <form method="post" action="requirements.php" enctype="multipart/form-data" class="inline-flex">
                 <input type="hidden" name="action" value="upload">
                 <input type="hidden" name="doc_type" value="<?= htmlspecialchars($doc['id']) ?>">
                 <input type="file" name="doc_file" id="file-<?= htmlspecialchars($doc['id']) ?>" class="hidden" onchange="this.form.submit()">
                 <label for="file-<?= htmlspecialchars($doc['id']) ?>" class="cursor-pointer bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Upload</label>
               </form>
+            <?php else: ?>
+              <button type="button" disabled title="Save the Registration Form first to unlock uploads" class="border border-gray-300 text-gray-400 bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg cursor-not-allowed flex items-center gap-1.5">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5">
+                  <rect x="4" y="10" width="16" height="10" rx="2" stroke-linecap="round" stroke-linejoin="round"></rect>
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+                Locked
+              </button>
             <?php endif; ?>
           </div>
         </div>
@@ -318,7 +348,7 @@ render_shell([
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
-    'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],
+    'activeChildName' => $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : null,
     'brandPrimary' => 'HRSK',
     'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',

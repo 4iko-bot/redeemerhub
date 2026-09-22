@@ -8,13 +8,8 @@ function render_shell(array $options): void {
     $userRole    = $options['userRole'] ?? 'student';
     $signOutHref = $options['signOutHref'] ?? '../logout.php';
     $activeChildName = $options['activeChildName'] ?? null;
-    // Only parent accounts juggle more than one student, so only they need a
-    // switcher. A student account always represents just the person signed
-    // in — showing "Viewing: ..." for them implies someone else's info might
-    // be on screen, which isn't true and isn't intuitive.
     $showChildSwitcher = strtolower($userRole) === 'parent';
 
-    // Friendly role names (so 'ict_head' shows as "ICT Head", not "Ict_head")
     $roleLabels = ['ict_head' => 'ICT Head'];
     $displayRole = $roleLabels[strtolower($userRole)] ?? ucfirst($userRole);
 
@@ -80,8 +75,7 @@ function render_shell(array $options): void {
         }
     }
 
-    // Compute the correct href + active-state for every visible link,
-    // based on the CURRENT page's folder — this is what makes shared pages work correctly whether reached from student/ or staff/.
+    // Compute the correct href + active-state for every visible link to make shared pages work
     $currentLink = null;
     foreach ($visibleNavItems as &$group) {
         foreach ($group['links'] as &$link) {

@@ -1,6 +1,5 @@
 <?php
-// includes/staff_auth_check.php — confirm a STAFF member is logged in, then
-// apply the page's role restriction.
+// includes/staff_auth_check.php — confirm a STAFF member is logged in
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();

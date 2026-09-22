@@ -1,7 +1,5 @@
 <?php
-// includes/school_year.php — resolves the current school year row, creating
-// one automatically on a fresh install so the app never blocks on missing
-// setup data.
+// includes/school_year.php
 
 function get_current_school_year(PDO $pdo): array {
     $stmt = $pdo->query("SELECT * FROM school_years WHERE sy_is_current = 1 ORDER BY sy_id DESC LIMIT 1");
@@ -17,9 +15,6 @@ function get_current_school_year(PDO $pdo): array {
         return $sy;
     }
 
-    // Nothing on file at all — bootstrap one from today's date. School years
-    // here run roughly June–May, so before July we're still in the year that
-    // started the previous calendar year.
     $year = (int) date('Y');
     $month = (int) date('n');
     $startYear = $month >= 7 ? $year : $year - 1;

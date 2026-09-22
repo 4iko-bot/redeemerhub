@@ -1,7 +1,6 @@
 <?php
-// includes/enroll_tracker.php - used in student pages
-// Tracks progress for one child's enrollment in ONE school year — not the
-// logged-in account, since one account can have multiple children now.
+// includes/enroll_tracker.php - used in student pages  - Tracks progress for one child's enrollment in ONE school year
+
 const ENROLLMENT_REQUIRED_DOC_TYPES = ['birth-cert', 'report-card', 'good-moral', 'esc-form', 'form-137'];
 
 function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
@@ -19,8 +18,7 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
 
     $enrollmentId = (int) $enrollment['enrollment_id'];
 
-    // Check if every REQUIRED document has actually been uploaded for THIS
-    // specific enrollment (year), not just anywhere on file for the student.
+    // Check if every REQUIRED document has actually been uploaded
     $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM required_documents WHERE doc_enrollment_id = ?');
     $docStmt->execute([$enrollmentId]);
     $uploaded = [];

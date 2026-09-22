@@ -1,8 +1,5 @@
 <?php
-// includes/account_active.php — logs out anyone whose account has been deactivated
-// (or deleted) since they signed in. Called by the three auth-check files, so a
-// deactivation takes effect on the person's very next page load.
-
+// includes/account_active.php — logs out anyone whose account has been deactivated or deleted
 function enforce_account_active(PDO $pdo, string $accountType, int $accountId): void {
     if ($accountType === 'staff') {
         $stmt = $pdo->prepare('SELECT staff_is_active FROM staff WHERE staff_id = ? LIMIT 1');

@@ -1,7 +1,6 @@
 <?php
 // includes/role_home.php — the "home" page for each role, relative to the site root.
-// Used by login.php (after sign-in) and allow_role.php (when someone opens a page
-// their role isn't allowed to see).
+// Used by login.php (after sign-in) and allow_role.php (when someone opens a page their role isn't allowed to see)
 
 function role_home_path(string $role): string {
     switch ($role) {

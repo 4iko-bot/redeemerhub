@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errors)) {
         $stmt = $pdo->prepare(
             'INSERT INTO users (user_role, user_first_name, user_last_name, user_email, user_password)
-             VALUES (?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $values['role'],

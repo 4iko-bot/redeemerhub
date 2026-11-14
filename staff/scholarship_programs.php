@@ -123,8 +123,8 @@ foreach ($usageStmt->fetchAll() as $row) {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-5xl w-full mx-auto">
-  <div class="flex items-start justify-between gap-4 flex-wrap mb-6">
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
     <div>
       <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Scholarship Programs</h1>
       <p class="text-gray-500 text-sm md:text-base">Add and update the scholarships and discounts families can apply for.</p>
@@ -135,12 +135,10 @@ ob_start();
   </div>
 
   <?php if ($message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+    <?= ui_alert('success', htmlspecialchars($message)) ?>
   <?php endif; ?>
   <?php if (!empty($errors)): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm space-y-1">
-      <?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error) ?></p><?php endforeach; ?>
-    </div>
+    <?= ui_alert_list('error', $errors) ?>
   <?php endif; ?>
 
   <?php if (empty($scholarships)): ?>
@@ -381,7 +379,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Scholarship Programs — RedeemerHub',
+    'pageTitle' => 'Scholarship Programs — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

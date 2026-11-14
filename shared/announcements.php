@@ -84,20 +84,11 @@ ob_start();
 ?>
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
-    <div>
-      <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Announcements</h1>
-      <p class="text-gray-500 text-sm md:text-base">Stay updated with school news and important notices</p>
-    </div>
-    <?php if ($isStaff): ?>
-      <button type="button" onclick="openAnnounceModal()" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2.5 rounded-lg transition-colors shrink-0">
-        + New Announcement
-      </button>
-    <?php endif; ?>
-  </div>
+  <?= ui_header('Announcements', 'Stay updated with school news and important notices',
+      $isStaff ? '<button type="button" onclick="openAnnounceModal()" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2.5 rounded-lg transition-colors shrink-0">+ New Announcement</button>' : '') ?>
 
   <?php if ($message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+    <?= ui_alert('success', htmlspecialchars($message)) ?>
   <?php endif; ?>
 
   <?php if (empty($announcements)): ?>
@@ -276,7 +267,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Announcements — RedeemerHub',
+    'pageTitle' => 'Announcements — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

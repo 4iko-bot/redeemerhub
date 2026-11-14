@@ -97,7 +97,7 @@ ob_start();
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900 mb-1">
+        <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">
           <?= htmlspecialchars($app['student_first_name'] . ' ' . $app['student_last_name']) ?>
         </h1>
         <p class="text-sm text-gray-500 mb-2"><?= htmlspecialchars($app['schol_title']) ?></p>
@@ -112,14 +112,14 @@ ob_start();
   </div>
 
   <?php if (isset($_GET['error']) && $_GET['error'] === 'must_confirm'): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
       You must confirm that you've reviewed the submitted requirements before approving.
     </div>
   <?php endif; ?>
 
   <!--STUDENT INFORMATION-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Student Information</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_lrn']) ?></span></div>
       <div><span class="text-gray-500">Email:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['user_email'] ?? '—') ?></span></div>
@@ -138,7 +138,7 @@ ob_start();
 
   <!--SCHOLARSHIP INFO-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-3">Scholarship</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Scholarship</h2>
     <div class="flex flex-wrap gap-2 mb-2">
       <?php foreach ($tags as $tag): ?>
         <span class="text-xs font-medium px-2 py-0.5 rounded-md bg-blue-50 text-primary"><?= htmlspecialchars(trim($tag)) ?></span>
@@ -151,7 +151,7 @@ ob_start();
 
   <!--SUBMITTED REQUIREMENTS-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Submitted Requirements</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Submitted Requirements</h2>
     <?php if (empty($requirements)): ?>
       <p class="text-sm text-gray-500">This scholarship has no requirement documents configured.</p>
     <?php else: ?>
@@ -175,7 +175,7 @@ ob_start();
 
   <?php if ($hasRemarks && $app['scholapp_remarks'] && $app['scholapp_status'] !== 'pending'): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-      <h2 class="text-xl font-bold text-gray-900 mb-3">Remarks</h2>
+      <h2 class="text-lg font-bold text-gray-900 mb-5">Remarks</h2>
       <p class="text-sm text-gray-700 whitespace-pre-line"><?= htmlspecialchars($app['scholapp_remarks']) ?></p>
     </div>
   <?php endif; ?>
@@ -266,7 +266,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Scholarship Application — RedeemerHub',
+    'pageTitle' => 'Scholarship Application — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

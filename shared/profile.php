@@ -65,12 +65,12 @@ function val($v) {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-5xl w-full mx-auto">
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <!--ACCOUNT HEADER (the logged-in parent/student)-->
-  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6 flex items-center justify-between gap-4 flex-wrap">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-center justify-between gap-4 flex-wrap">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900"><?= htmlspecialchars($fullName ?: 'User') ?></h1>
-      <p class="text-sm text-gray-500 mt-1">
+      <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1"><?= htmlspecialchars($fullName ?: 'User') ?></h1>
+      <p class="text-gray-500 text-sm md:text-base">
         Account Type: <span class="font-medium text-gray-700"><?= htmlspecialchars(ucfirst($loggedInUserRole)) ?></span>
         · Email: <span class="font-medium text-gray-700"><?= htmlspecialchars($user['user_email'] ?? '—') ?></span>
         <?php if (!empty($user['user_phone'])): ?>
@@ -172,7 +172,7 @@ ob_start();
 
     <!--UPLOADED DOCUMENTS (for this child's current-year enrollment)-->
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
-      <h2 class="text-xl font-bold text-gray-900 mb-5">Uploaded Documents</h2>
+      <h2 class="text-lg font-bold text-gray-900 mb-5">Uploaded Documents</h2>
       <?php if (empty($documents)): ?>
         <p class="text-sm text-gray-500">
           No documents uploaded yet. <a href="../student/requirements.php" class="text-primary hover:underline">Go to Requirements</a> to upload.
@@ -224,7 +224,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'My Profile — RedeemerHub',
+    'pageTitle' => 'My Profile — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : null,

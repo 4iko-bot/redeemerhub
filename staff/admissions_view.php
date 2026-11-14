@@ -87,7 +87,7 @@ ob_start();
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900 mb-1">
+        <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">
           <?= htmlspecialchars($app['student_first_name'] . ' ' . $app['student_last_name']) ?>
         </h1>
         <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
@@ -101,13 +101,13 @@ ob_start();
   </div>
 
   <?php if (isset($_GET['error']) && $_GET['error'] === 'must_confirm'): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
       You must confirm that you've reviewed the submitted documents before approving.
     </div>
   <?php endif; ?>
 
   <?php if (isset($_GET['error']) && in_array($_GET['error'], ['need_reason', 'need_note'], true)): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?= $_GET['error'] === 'need_reason' ? 'Please choose a reason for rejecting this application.' : 'Please type out the reason when choosing "Other".' ?>
     </div>
   <?php endif; ?>
@@ -121,7 +121,7 @@ ob_start();
 
   <!--STUDENT INFORMATION-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Student Information</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_lrn']) ?></span></div>
       <div><span class="text-gray-500">Email:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['user_email']) ?></span></div>
@@ -139,7 +139,7 @@ ob_start();
 
   <!--SUBMITTED DOCUMENTS-->
   <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Submitted Documents</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Submitted Documents</h2>
     <?php if (empty($documents)): ?>
       <p class="text-sm text-gray-500">No documents uploaded yet.</p>
     <?php else: ?>
@@ -163,7 +163,7 @@ ob_start();
   <!--PAYMENT HISTORY + TREASURY NOTES-->
   <?php if (!empty($paymentHistory)): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-      <h2 class="text-xl font-bold text-gray-900 mb-5">Payments &amp; Treasury Notes</h2>
+      <h2 class="text-lg font-bold text-gray-900 mb-5">Payments &amp; Treasury Notes</h2>
       <div class="space-y-3">
         <?php foreach ($paymentHistory as $pay): ?>
           <?php $pNote = review_text($pay['paym_review_reason'] ?? null, $pay['paym_review_note'] ?? null, PAYMENT_REJECT_REASONS); ?>
@@ -264,7 +264,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Application Detail — RedeemerHub',
+    'pageTitle' => 'Application Detail — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

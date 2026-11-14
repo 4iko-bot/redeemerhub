@@ -33,12 +33,9 @@ ob_start();
 ?>
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Student Resources', 'Access the handbook and guides for the current academic year.') ?>
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
-    <div class="flex items-start justify-between gap-4 flex-wrap mb-6">
-      <div>
-        <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-2">Student Resources</h1>
-        <p class="text-gray-500 text-sm md:text-base">Access the handbook and guides for the current academic year.</p>
-      </div>
+    <div class="flex items-start justify-end gap-4 flex-wrap mb-6">
 
       <!-- Search -->
       <div class="relative w-full sm:w-64">
@@ -96,11 +93,11 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Student Resources — RedeemerHub',
+    'pageTitle' => 'Student Resources — enrollero',
     'sectionLabel' => 'Student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'RedeemerHub',
+    'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',
 ]);

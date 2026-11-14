@@ -75,7 +75,7 @@ ob_start();
   </div>
 
   <?php if (isset($_GET['added'])): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
       Payment transaction added successfully.
     </div>
   <?php endif; ?>
@@ -160,9 +160,9 @@ ob_start();
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
-                <a href="../<?= htmlspecialchars($t['paym_file_path']) ?>" target="_blank" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                <?php if (!empty($t['paym_file_path'])): ?><a href="../<?= htmlspecialchars($t['paym_file_path']) ?>" target="_blank" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                   View Proof
-                </a>
+                </a><?php else: ?><span class="text-xs text-gray-400">No file</span><?php endif; ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -175,7 +175,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Transactions — RedeemerHub',
+    'pageTitle' => 'Payment Transactions — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

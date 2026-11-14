@@ -216,16 +216,18 @@ function getStatusLabel(string $status): string {
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Requirements', 'Upload clear scans or photos of the required documents. Accepted formats: PDF, JPG, PNG.') ?>
+
   <?php if (isset($_GET['uploaded'])): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
       Document uploaded successfully.
     </div>
   <?php elseif (isset($_GET['removed'])): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
       Document removed.
     </div>
   <?php elseif (isset($_GET['error'])): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?php
         $errorMessages = [
           'invalid_type' => 'That document type is not recognized.',
@@ -240,12 +242,9 @@ ob_start();
   <?php endif; ?>
 
   <?php if (!$registrationComplete): ?>
-  <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3 flex-wrap">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5">
-      <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
+  <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm flex items-center justify-between gap-3 flex-wrap">
     <div class="flex-1 min-w-[200px]">
-      <p class="text-sm text-amber-800">
+      <p>
         <span class="font-semibold">Here's what you'll need — uploads unlock once the Registration Form is saved.</span>
         You can look through the list below and start gathering everything ahead of time.
       </p>
@@ -256,8 +255,8 @@ ob_start();
   </div>
   <?php endif; ?>
 
-  <div class="bg-white border border-gray-200 rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-bold text-gray-900 mb-4">Enrollment Steps</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Enrollment Steps</h2>
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <?php foreach ($steps as $index => $step): ?>
         <?php $isComplete = $index < $currentStep; $isCurrent = $index === $currentStep; ?>
@@ -275,15 +274,12 @@ ob_start();
     </div>
   </div>
 
-  <div class="bg-white border border-gray-200 rounded-xl p-6 md:p-8">
-    <h1 class="text-2xl font-bold text-gray-900 mb-2">Upload the Required Documents</h1>
-    <p class="text-gray-500 text-sm md:text-base mb-6">
-      Make sure to upload clear scans or photos of the documents. Accepted formats: PDF, JPG, PNG.
-    </p>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Required Documents</h2>
 
     <div class="space-y-4">
       <?php foreach ($docs as $doc): ?>
-        <div class="bg-white border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4 flex-wrap">
+        <div class="bg-card border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4 flex-wrap">
           <div class="flex items-center gap-4 min-w-0">
             <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-primary">
@@ -344,13 +340,13 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Requirements — RedeemerHub',
+    'pageTitle' => 'Requirements — enrollero',
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'activeChildName' => $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : null,
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'RedeemerHub',
+    'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',
 ]);
 ?>

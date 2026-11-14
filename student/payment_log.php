@@ -6,18 +6,13 @@ require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
 
 $currentSy = get_current_school_year($pdo);
-$studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
-$studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
-$studentStmt->execute([$studentId]);
-$student = $studentStmt->fetch();
-if (!$student) {
-    clear_active_student();
-    header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
-    exit;
+[$studentId, $student] = load_active_student_soft($pdo, $loggedInUserId);
+$enrollment = null;
+if ($studentId !== null) {
+    $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
+    $enrollStmt->execute([$studentId, $currentSy['sy_id']]);
+    $enrollment = $enrollStmt->fetch();
 }
-$enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
-$enrollStmt->execute([$studentId, $currentSy['sy_id']]);
-$enrollment = $enrollStmt->fetch();
 
 $payments = [];
 if ($enrollment) {
@@ -46,14 +41,13 @@ function statusBadgeClasses(string $status): string {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-5xl w-full mx-auto">
-  <div class="flex items-center justify-between gap-4 flex-wrap mb-6">
-    <div>
-      <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Payment Log</h1>
-      <p class="text-gray-500 text-sm md:text-base">Full payment history for this child.</p>
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Payment Log', 'Full payment history for this child.', '<a href="payments.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">← Back to Payments</a>') ?>
+
+  <?php if (!$enrollment): ?>
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm"><p><span class="font-semibold">Please finish the Registration Form first.</span> This page is available, but you can't see payments until the child's registration form has been submitted. <a href="enrollment.php" class="underline font-semibold">Go to Enrollment</a></p>
     </div>
-    <a href="payments.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">← Back to Payments</a>
-  </div>
+  <?php endif; ?>
 
   <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
     <?php if (empty($payments)): ?>
@@ -89,7 +83,7 @@ ob_start();
               </td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y g:i A', strtotime($p['paym_uploaded_at']))) ?></td>
               <td class="px-5 py-3">
-                <a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank" class="text-primary hover:underline">View</a>
+                <?php if (!empty($p['paym_file_path'])): ?><a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank" class="text-primary hover:underline">View</a><?php else: ?><span class="text-xs text-gray-400">No file</span><?php endif; ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -103,10 +97,10 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Log — RedeemerHub',
+    'pageTitle' => 'Payment Log — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
-    'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],
+    'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,
     'signOutHref' => '../logout.php',
 ]);
 ?>

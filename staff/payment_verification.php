@@ -107,10 +107,10 @@ ob_start();
   </div>
 
   <?php if ($actionMessage): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($actionMessage) ?></div>
+    <?= ui_alert('success', htmlspecialchars($actionMessage)) ?>
   <?php endif; ?>
   <?php if ($actionError): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($actionError) ?></div>
+    <?= ui_alert('error', htmlspecialchars($actionError)) ?>
   <?php endif; ?>
 
   <div class="grid sm:grid-cols-4 gap-4 mb-6">
@@ -298,7 +298,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Verification — RedeemerHub',
+    'pageTitle' => 'Payment Verification — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

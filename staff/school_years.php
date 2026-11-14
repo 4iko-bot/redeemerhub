@@ -132,12 +132,10 @@ ob_start();
   </div>
 
   <?php if ($message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+    <?= ui_alert('success', htmlspecialchars($message)) ?>
   <?php endif; ?>
   <?php if (!empty($errors)): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium space-y-1">
-      <?php foreach ($errors as $err): ?><p><?= htmlspecialchars($err) ?></p><?php endforeach; ?>
-    </div>
+    <?= ui_alert_list('error', $errors) ?>
   <?php endif; ?>
 
   <!-- ENROLLMENT PERIOD (current school year) -->
@@ -146,7 +144,7 @@ ob_start();
       <div class="flex items-start justify-between gap-4 flex-wrap mb-5">
         <div>
           <p class="text-xs font-semibold text-gray-500 tracking-widest mb-1">ENROLLMENT PERIOD · CURRENT SCHOOL YEAR</p>
-          <h2 class="text-xl font-bold text-gray-900">S.Y. <?= htmlspecialchars($current['sy_label']) ?></h2>
+          <h2 class="text-lg font-bold text-gray-900">S.Y. <?= htmlspecialchars($current['sy_label']) ?></h2>
           <p class="text-xs text-gray-500 mt-0.5">
             <?= date('M j, Y', strtotime($current['sy_start_date'])) ?> – <?= date('M j, Y', strtotime($current['sy_end_date'])) ?>
             · <?= (int) $current['enrollment_count'] ?> application(s), <?= (int) $current['pending_count'] ?> awaiting review
@@ -158,7 +156,7 @@ ob_start();
       </div>
 
       <?php if (($current['sy_enrollment_status'] ?? 'closed') === 'open' && !$currentOpen): ?>
-        <div class="bg-status-amber-bg text-status-amber-text rounded-lg px-4 py-2.5 mb-4 text-sm">
+        <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm">
           The switch is ON, but today is outside the date window below, so parents currently can't submit.
         </div>
       <?php endif; ?>
@@ -202,7 +200,7 @@ ob_start();
       </div>
     </div>
   <?php else: ?>
-    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm">
       No school year is set as current. Create one or set an existing year as current below.
     </div>
   <?php endif; ?>
@@ -307,7 +305,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'School Years — RedeemerHub',
+    'pageTitle' => 'School Years — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

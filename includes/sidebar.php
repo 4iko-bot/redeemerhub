@@ -1,9 +1,10 @@
 <?php
 // includes/sidebar.php — ONE sidebar renderer for student, staff, and shared pages
+require_once __DIR__ . '/ui.php';
 
 function render_shell(array $options): void {
     $pageContent = $options['pageContent'] ?? '';
-    $pageTitle   = $options['pageTitle'] ?? 'RedeemerHub';
+    $pageTitle   = $options['pageTitle'] ?? 'enrollero';
     $userName    = $options['userName'] ?? 'User';
     $userRole    = $options['userRole'] ?? 'student';
     $signOutHref = $options['signOutHref'] ?? '../logout.php';
@@ -107,7 +108,7 @@ function render_shell(array $options): void {
         <div class="px-5 py-5 border-b border-white/10 shrink-0">
           <span class="text-lg font-semibold">
             <span class="text-logo-green">HRSK</span>
-            <span class="text-logo-blue"> • RedeemerHub</span>
+            <span class="text-logo-blue"> • enrollero</span>
           </span>
         </div>
         <div class="px-5 py-4 flex items-center gap-3 border-b border-white/10 shrink-0">

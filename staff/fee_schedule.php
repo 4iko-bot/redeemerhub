@@ -6,7 +6,8 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/school_year.php';
 require_once __DIR__ . '/../includes/fees.php';
 
-$gradeLevels = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6','Grade 7','Grade 8','Grade 9','Grade 10','Grade 11','Grade 12'];
+require_once __DIR__ . '/../includes/curriculum.php';
+$gradeLevels = get_grade_level_names();
 $categories = ['tuition' => 'Tuition (part of the payment plan)', 'books' => 'Books', 'uniform' => 'Uniform'];
 
 $message = '';
@@ -107,6 +108,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($errors) && abs(array_sum(array_column($rows, 'pct')) - 100) > 0.001) {
             $errors[] = 'Installment percentages must add up to exactly 100% (currently ' . rtrim(rtrim(number_format(array_sum(array_column($rows, 'pct')), 2), '0'), '.') . '%).';
         }
+        // Payments are tied to installment numbers, so never shrink the plan below one that already has payments.
+        if (empty($errors)) {
+            $maxUsed = $pdo->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING(p.paym_fee_type, 13) AS UNSIGNED)), 0)
+                                      FROM payments p JOIN enrollments e ON e.enrollment_id = p.paym_enrollment_id
+                                      WHERE e.enrollment_sy_id = ? AND p.paym_fee_type LIKE 'installment\\_%' AND p.paym_status IN ('pending','verified')");
+            $maxUsed->execute([$syId]);
+            $maxUsed = (int) $maxUsed->fetchColumn();
+            if (count($rows) < $maxUsed) {
+                $errors[] = "Payments already exist for installment #$maxUsed, so the plan needs at least $maxUsed installments.";
+            }
+        }
         if (empty($errors)) {
             $pdo->beginTransaction();
             try {
@@ -175,12 +187,10 @@ ob_start();
   </div>
 
   <?php if ($message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+    <?= ui_alert('success', htmlspecialchars($message)) ?>
   <?php endif; ?>
   <?php if (!empty($errors)): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium space-y-1">
-      <?php foreach ($errors as $err): ?><p><?= htmlspecialchars($err) ?></p><?php endforeach; ?>
-    </div>
+    <?= ui_alert_list('error', $errors) ?>
   <?php endif; ?>
 
   <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
@@ -400,7 +410,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Fee Schedule — RedeemerHub',
+    'pageTitle' => 'Fee Schedule — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

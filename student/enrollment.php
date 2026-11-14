@@ -14,13 +14,15 @@ $steps = [
   ['label' => 'Payment'],
   ['label' => 'Confirmation'],
 ];
-$gradeLevels = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6','Grade 7','Grade 8','Grade 9','Grade 10','Grade 11','Grade 12'];
-$shsGrades = ['Grade 11','Grade 12'];
+require_once __DIR__ . '/../includes/curriculum.php';
+$gradeLevels = get_grade_level_names();
+$shsGrades = get_strand_grade_names();   // grades that need a strand
+$strandOptions = get_strand_names();
 $inputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $disabledInputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $selectClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary appearance-none pr-10';
 $labelClass = 'block text-sm font-medium text-gray-700 mb-1.5';
-$sectionHeaderClass = 'text-xl font-bold text-gray-900 mb-6';
+$sectionHeaderClass = 'text-lg font-bold text-gray-900 mb-5';
 
 function calculateAge($birthDateStr) {
   if (!$birthDateStr) return null;
@@ -149,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$enrollmentOpen && (!$enrollment || $enrollment['enrollment_status'] === 'draft')) {
             $errors[] = enrollment_closed_message($currentSy) . ' New applications are not being accepted.';
         }
+        if (!in_array($formData['gradeLevel'], $shsGrades, true)) $formData['strand'] = '';
         if ($formData['lrn'] === '') $errors[] = 'LRN is required.';
         if ($formData['lastName'] === '') $errors[] = 'Last Name is required.';
         if ($formData['firstName'] === '') $errors[] = 'First Name is required.';
@@ -160,9 +163,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($formData['gradeLevel'], $shsGrades, true) && $formData['strand'] === '') {
             $errors[] = 'Strand is required for Grade 11/12.';
         }
+        if ($formData['gradeLevel'] !== '' && !in_array($formData['gradeLevel'], $gradeLevels, true)) $errors[] = 'Please pick a valid grade level.';
+        if ($formData['strand'] !== '' && !in_array($formData['strand'], get_strand_names(false), true)) $errors[] = 'Please pick a valid strand.';
         if ($formData['lastSchool'] === '') $errors[] = 'Last School Attended is required.';
         if ($formData['schoolAddress'] === '') $errors[] = 'Address of School is required.';
         if ($formData['generalAverage'] === '') $errors[] = 'General Average is required.';
+        if ($formData['fatherName'] === '' && $formData['motherName'] === '' && $formData['guardianName'] === '') {
+            $errors[] = 'Please provide at least one parent or guardian (father, mother, or guardian name).';
+        }
 
         if (empty($errors) && $newChildMode) {
             $dupe = $pdo->prepare('SELECT student_id FROM students WHERE student_lrn = ? LIMIT 1');
@@ -232,9 +240,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $pdo->commit();
                 $_SESSION['active_student_id'] = $studentId;
-            } catch (Exception $e) {
+            } catch (PDOException $e) {
                 $pdo->rollBack();
-                $errors[] = 'That LRN may already be registered, or something else went wrong. Please check your entries and try again.';
+                if (($e->errorInfo[1] ?? 0) === 1062) {
+                    $errors[] = 'That LRN is already registered to another student in the system.';
+                } else {
+                    error_log('enrollment.php save failed: ' . $e->getMessage());
+                    $errors[] = 'Your record could not be saved. If this keeps happening, please contact the school. (Details were logged.)';
+                }
             }
 
             if (empty($errors)) {
@@ -255,6 +268,7 @@ $activeChildName = $student ? ($student['student_first_name'] . ' ' . $student['
 ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Enrollment', 'Complete the registration form for S.Y. ' . htmlspecialchars($currentSy['sy_label']) . '.') ?>
 
   <?php if ($enrollment && $enrollment['enrollment_status'] === 'rejected'): ?>
     <?php $rejText = review_text($enrollment['enrollment_review_reason'] ?? null, $enrollment['enrollment_review_note'] ?? null, ADMISSIONS_REJECT_REASONS); ?>
@@ -266,17 +280,17 @@ ob_start();
   <?php endif; ?>
 
   <?php if ($blocksNewApplication): ?>
-    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?= htmlspecialchars(enrollment_closed_message($currentSy)) ?> You can't submit a new application right now.
     </div>
   <?php endif; ?>
 
   <?php if ($newChildMode && $isStudentRole): ?>
-    <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
+    <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm">
       Let's get you registered — fill out the form below to start your enrollment.
     </div>
   <?php elseif ($newChildMode): ?>
-    <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
+    <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?php if (!empty(get_linked_students($pdo, $loggedInUserId))): ?>
         You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to your children</a>
       <?php else: ?>
@@ -286,21 +300,17 @@ ob_start();
   <?php endif; ?>
 
   <?php if ($saved): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
       Your registration form has been saved successfully.
     </div>
   <?php endif; ?>
 
   <?php if (!empty($errors)): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm space-y-1">
-      <?php foreach ($errors as $error): ?>
-        <p><?= htmlspecialchars($error) ?></p>
-      <?php endforeach; ?>
-    </div>
+    <?= ui_alert_list('error', $errors) ?>
   <?php endif; ?>
 
-  <div class="bg-white border border-gray-200 rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-bold text-gray-900 mb-4">Enrollment Steps</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Enrollment Steps</h2>
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <?php foreach ($steps as $index => $step): ?>
         <?php $isComplete = $index < $currentStep; $isCurrent = $index === $currentStep; ?>
@@ -319,7 +329,7 @@ ob_start();
   </div>
 
   <form class="space-y-6" method="post">
-    <div class="bg-white border border-gray-200 rounded-xl p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-8">
       <h2 class="<?= $sectionHeaderClass ?>">Student Information</h2>
       <div class="grid md:grid-cols-2 gap-x-8 gap-y-6">
         <div><label class="<?= $labelClass ?>">Student Number:</label><input type="text" placeholder="Assigned upon approval" disabled class="<?= $disabledInputClass ?>" value="<?= htmlspecialchars($student['student_number'] ?? '') ?>"></div>
@@ -328,17 +338,17 @@ ob_start();
         <div><label class="<?= $labelClass ?>">Last Name:<span class="text-red-500">*</span></label><input type="text" name="lastName" value="<?= htmlspecialchars($formData['lastName']) ?>" required class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Middle Name:</label><input type="text" name="middleName" value="<?= htmlspecialchars($formData['middleName']) ?>" class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Extension Name:</label><input type="text" name="extensionName" value="<?= htmlspecialchars($formData['extensionName']) ?>" placeholder="e.g. Jr, Sr, III" class="<?= $inputClass ?>"></div>
-        <div><label class="<?= $labelClass ?>">Birth Date:<span class="text-red-500">*</span></label><input type="date" name="birthDate" required value="<?= htmlspecialchars($formData['birthDate']) ?>" max="<?= date('Y-m-d') ?>" class="<?= $inputClass ?>"></div>
-        <div><label class="<?= $labelClass ?>">Age:</label><input type="text" value="<?= $age !== null ? htmlspecialchars($age) : '' ?>" placeholder="—" disabled class="<?= $disabledInputClass ?>"></div>
+        <div><label class="<?= $labelClass ?>">Birth Date:<span class="text-red-500">*</span></label><input type="date" id="birthDate" name="birthDate" required value="<?= htmlspecialchars($formData['birthDate']) ?>" max="<?= date('Y-m-d') ?>" class="<?= $inputClass ?>"></div>
+        <div><label class="<?= $labelClass ?>">Age:</label><input type="text" id="ageField" value="<?= $age !== null ? htmlspecialchars($age) : '' ?>" placeholder="—" disabled class="<?= $disabledInputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Sex:<span class="text-red-500">*</span></label><select required name="sex" class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;"><option value="">Select</option><option value="male" <?= $formData['sex'] === 'male' ? 'selected' : '' ?>>Male</option><option value="female" <?= $formData['sex'] === 'female' ? 'selected' : '' ?>>Female</option></select></div>
         <div><label class="<?= $labelClass ?>">Religion:<span class="text-red-500">*</span></label><input type="text" name="religion" value="<?= htmlspecialchars($formData['religion']) ?>" required class="<?= $inputClass ?>"></div>
         <div class="md:col-span-2"><label class="<?= $labelClass ?>">Address:<span class="text-red-500">*</span></label><input type="text" name="address" value="<?= htmlspecialchars($formData['address']) ?>" required class="<?= $inputClass ?>"></div>
-        <div><label class="<?= $labelClass ?>">Incoming Grade Level:<span class="text-red-500">*</span></label><select required name="gradeLevel" class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;" onchange="this.form.submit()"><option value="">Select</option><?php foreach ($gradeLevels as $grade): ?><option value="<?= htmlspecialchars($grade) ?>" <?= $formData['gradeLevel'] === $grade ? 'selected' : '' ?>><?= htmlspecialchars($grade) ?></option><?php endforeach; ?></select></div>
-        <?php if ($isSeniorHigh): ?><div><label class="<?= $labelClass ?>">Strand:<span class="text-red-500">*</span></label><select required name="strand" class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;"><option value="">Select</option><option <?= $formData['strand'] === 'Academic Track' ? 'selected' : '' ?>>Academic Track</option><option <?= $formData['strand'] === 'Technical Professional Track' ? 'selected' : '' ?>>Technical Professional Track</option></select></div><?php endif; ?>
+        <div><label class="<?= $labelClass ?>">Incoming Grade Level:<span class="text-red-500">*</span></label><select required id="gradeLevel" name="gradeLevel" class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;"><option value="">Select</option><?php foreach ($gradeLevels as $grade): ?><option value="<?= htmlspecialchars($grade) ?>" <?= $formData['gradeLevel'] === $grade ? 'selected' : '' ?>><?= htmlspecialchars($grade) ?></option><?php endforeach; ?></select></div>
+        <div id="strandWrap" class="<?= $isSeniorHigh ? '' : 'hidden' ?>"><label class="<?= $labelClass ?>">Strand:<span class="text-red-500">*</span></label><select id="strand" name="strand" <?= $isSeniorHigh ? 'required' : 'disabled' ?> class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;"><option value="">Select</option><?php foreach ($strandOptions as $so): ?><option <?= $formData['strand'] === $so ? 'selected' : '' ?>><?= htmlspecialchars($so) ?></option><?php endforeach; ?></select></div>
       </div>
     </div>
 
-    <div class="bg-white border border-gray-200 rounded-xl p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-8">
       <h2 class="<?= $sectionHeaderClass ?>">Educational Background</h2>
       <div class="grid md:grid-cols-2 gap-x-8 gap-y-6">
         <div class="md:col-span-2"><label class="<?= $labelClass ?>">Last School Attended:<span class="text-red-500">*</span></label><input type="text" name="lastSchool" value="<?= htmlspecialchars($formData['lastSchool']) ?>" required class="<?= $inputClass ?>"></div>
@@ -348,8 +358,10 @@ ob_start();
       </div>
     </div>
 
-    <div class="bg-white border border-gray-200 rounded-xl p-8">
-      <h2 class="<?= $sectionHeaderClass ?>">Family Background</h2>
+    <div class="bg-card border border-gray-200 rounded-xl p-8">
+      <h2 class="<?= $sectionHeaderClass ?> !mb-2">Family Background</h2>
+      <p class="text-sm text-gray-500 mb-6">Provide at least one parent or guardian <span class="text-red-500">*</span></p>
+      <p id="guardianError" class="hidden bg-status-red-bg text-status-red-text rounded-lg px-4 py-2.5 mb-6 text-sm">Please fill in at least one of: Father's Name, Mother's Name, or Guardian's Name.</p>
       <div class="grid md:grid-cols-2 gap-x-10 gap-y-6">
         <div>
           <h3 class="text-sm font-semibold text-gray-800 mb-3">Father's Information</h3>
@@ -383,18 +395,64 @@ ob_start();
     </div>
   </form>
 </div>
+<script>
+  (function () {
+    // Age updates as soon as a birth date is picked.
+    var birth = document.getElementById('birthDate');
+    var ageField = document.getElementById('ageField');
+    function updateAge() {
+      if (!birth.value) { ageField.value = ''; return; }
+      var b = new Date(birth.value + 'T00:00:00'), t = new Date();
+      var age = t.getFullYear() - b.getFullYear();
+      var m = t.getMonth() - b.getMonth();
+      if (m < 0 || (m === 0 && t.getDate() < b.getDate())) age--;
+      ageField.value = age >= 0 ? age : '';
+    }
+    birth.addEventListener('input', updateAge);
+    birth.addEventListener('change', updateAge);
+
+    // Strand only applies to Grade 11/12; toggled in place, no page reload.
+    var grade = document.getElementById('gradeLevel');
+    var wrap = document.getElementById('strandWrap');
+    var strand = document.getElementById('strand');
+    function toggleStrand() {
+      var shs = <?= json_encode($shsGrades) ?>.indexOf(grade.value) !== -1;
+      wrap.classList.toggle('hidden', !shs);
+      strand.disabled = !shs;
+      strand.required = shs;
+      if (!shs) strand.value = '';
+    }
+    grade.addEventListener('change', toggleStrand);
+
+    // At least one parent/guardian name is required.
+    var names = ['fatherName', 'motherName', 'guardianName'].map(function (n) { return document.querySelector('[name="' + n + '"]'); });
+    var errBox = document.getElementById('guardianError');
+    function hasGuardian() { return names.some(function (el) { return el.value.trim() !== ''; }); }
+    names.forEach(function (el) {
+      el.addEventListener('input', function () { if (hasGuardian()) errBox.classList.add('hidden'); });
+    });
+    document.querySelector('form').addEventListener('submit', function (e) {
+      if (!hasGuardian()) {
+        e.preventDefault();
+        errBox.classList.remove('hidden');
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        names[0].focus();
+      }
+    });
+  })();
+</script>
 <?php
 $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Enrollment — RedeemerHub',
+    'pageTitle' => 'Enrollment — enrollero',
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'activeChildName' => $activeChildName,
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'RedeemerHub',
+    'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',
 ]);
 ?>

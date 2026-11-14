@@ -7,9 +7,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/school_year.php';
 $currentSy = get_current_school_year($pdo);
 
-$elementaryGrades = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6'];
-$jhsGrades = ['Grade 7','Grade 8','Grade 9','Grade 10'];
-$shsGrades = ['Grade 11','Grade 12'];
+require_once __DIR__ . '/../includes/curriculum.php';
 
 $search = trim($_GET['search'] ?? '');
 $gradeFilter = trim($_GET['grade'] ?? '');
@@ -39,16 +37,17 @@ $students = $stmt->fetchAll();
 $statsStmt = $pdo->prepare(
     "SELECT
         COUNT(*) AS total,
-        SUM(enrollment_grade_level IN ('Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6')) AS elementary,
-        SUM(enrollment_grade_level IN ('Grade 7','Grade 8','Grade 9','Grade 10')) AS jhs,
-        SUM(enrollment_grade_level IN ('Grade 11','Grade 12')) AS shs
-     FROM enrollments
-     WHERE enrollment_sy_id = ? AND enrollment_standing = 'enrolled'"
+        COALESCE(SUM(gl.gl_group IN ('Kindergarten','Elementary')), 0) AS elementary,
+        COALESCE(SUM(gl.gl_group = 'Junior High'), 0) AS jhs,
+        COALESCE(SUM(gl.gl_group = 'Senior High'), 0) AS shs
+     FROM enrollments e
+     JOIN grade_levels gl ON gl.gl_name = e.enrollment_grade_level
+     WHERE e.enrollment_sy_id = ? AND e.enrollment_standing = 'enrolled'"
 );
 $statsStmt->execute([$currentSy['sy_id']]);
 $stats = $statsStmt->fetch();
 
-$gradeLevels = array_merge($elementaryGrades, $jhsGrades, $shsGrades);
+$gradeLevels = get_grade_level_names();
 
 ob_start();
 ?>
@@ -142,7 +141,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Enrolled Students — RedeemerHub',
+    'pageTitle' => 'Enrolled Students — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

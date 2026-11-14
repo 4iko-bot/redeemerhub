@@ -79,12 +79,10 @@ ob_start();
 ?>
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Academic Calendar', 'S.Y. ' . $viewYear . '-' . ($viewYear + 1) . ' · Stay updated with school events and important dates.') ?>
   <div class="grid lg:grid-cols-[1fr_320px] gap-6">
     <!-- Calendar Card -->
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
-      <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-2">Academic Calendar S.Y. <?= $viewYear ?>-<?= $viewYear + 1 ?></h1>
-      <p class="text-gray-500 text-sm md:text-base mb-6">Stay updated with school events and important dates!</p>
-
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-lg font-bold text-gray-900"><?= htmlspecialchars($monthNames[$viewMonth]) ?> <?= $viewYear ?></h2>
         <div class="flex items-center gap-1">
@@ -234,12 +232,12 @@ if ($selectedEvent) {
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Academic Calendar — RedeemerHub',
+    'pageTitle' => 'Academic Calendar — enrollero',
     'sectionLabel' => 'Student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'RedeemerHub',
+    'brandSecondary' => 'enrollero',
     'signOutHref' => '../logout.php',
 ]);
 ?>

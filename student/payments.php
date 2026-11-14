@@ -9,18 +9,13 @@ require_once __DIR__ . '/../includes/fees.php';
 require_once __DIR__ . '/../includes/review_reasons.php';
 
 $currentSy = get_current_school_year($pdo);
-$studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
-$studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
-$studentStmt->execute([$studentId]);
-$student = $studentStmt->fetch();
-if (!$student) {
-    clear_active_student();
-    header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
-    exit;
+[$studentId, $student] = load_active_student_soft($pdo, $loggedInUserId);
+$enrollment = null;
+if ($studentId !== null) {
+    $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
+    $enrollStmt->execute([$studentId, $currentSy['sy_id']]);
+    $enrollment = $enrollStmt->fetch();
 }
-$enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
-$enrollStmt->execute([$studentId, $currentSy['sy_id']]);
-$enrollment = $enrollStmt->fetch();
 $enrollmentId = $enrollment ? (int) $enrollment['enrollment_id'] : null;
 
 $docConfig = [
@@ -56,7 +51,7 @@ function peso($amount) {
   return '₱' . number_format($amount, 2, '.', ',');
 }
 
-$currentStep = get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']);
+$currentStep = $studentId !== null ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
 $canUploadPayment = $currentStep >= 3 && $feesConfigured;
 
 $uploadedByType = [];
@@ -200,6 +195,8 @@ ob_start();
 ?>
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Payments', 'View payment history and manage upcoming payments for this child.', '<a href="payment_log.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Payment Log</a>') ?>
+
   <?php if ($enrollment && ($enrollment['enrollment_standing'] ?? '') === 'enrolled'): ?>
     <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm flex items-center justify-between gap-3 flex-wrap">
       <span><span class="font-semibold">Officially enrolled.</span> Your downpayment has been verified by Treasury.</span>
@@ -208,11 +205,7 @@ ob_start();
   <?php endif; ?>
 
   <?php if (!$canUploadPayment): ?>
-    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5">
-        <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke-linecap="round" stroke-linejoin="round"></path>
-      </svg>
-      <p class="text-sm text-amber-800">
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm"><p>
         <?php if ($currentStep >= 3 && !$feesConfigured): ?>
           <span class="font-semibold">Tuition fees aren't set for this grade level yet.</span>
           The school is still finalizing the fee schedule. Please check back soon.
@@ -229,34 +222,20 @@ ob_start();
       </p>
     </div>
   <?php elseif ($planFullyPaid): ?>
-    <div class="bg-status-green-bg border border-status-green-text/30 rounded-xl p-4 mb-6 flex items-start gap-3">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-status-green-text shrink-0 mt-0.5">
-        <path d="m20 6-11 11-5-5" stroke-linecap="round" stroke-linejoin="round"></path>
-      </svg>
-      <p class="text-sm text-status-green-text">
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm"><p>
         <span class="font-semibold">Payment complete.</span>
         Enrollment is confirmed for this school year.
         <a href="certificate.php" class="underline font-semibold">View Certificate of Registration</a>
       </p>
     </div>
   <?php elseif ($anyPending): ?>
-    <div class="bg-blue-50 border border-blue-100 rounded-xl p-4 mb-6 flex items-start gap-3">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-primary shrink-0 mt-0.5">
-        <circle cx="12" cy="12" r="9" stroke-linecap="round" stroke-linejoin="round"></circle>
-        <path d="M12 16v-4M12 8h.01" stroke-linecap="round" stroke-linejoin="round"></path>
-      </svg>
-      <p class="text-sm text-primary">
+    <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm"><p>
         <span class="font-semibold">One or more payments is pending verification.</span>
         The Treasury Office will review them and update their status.
       </p>
     </div>
   <?php else: ?>
-    <div class="bg-blue-50 border border-blue-100 rounded-xl p-4 mb-6 flex items-start gap-3">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-primary shrink-0 mt-0.5">
-        <circle cx="12" cy="12" r="9" stroke-linecap="round" stroke-linejoin="round"></circle>
-        <path d="M12 16v-4M12 8h.01" stroke-linecap="round" stroke-linejoin="round"></path>
-      </svg>
-      <p class="text-sm text-primary">
+    <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm"><p>
         <span class="font-semibold">Clear to pay!</span>
         The application has been approved. Upload proof of payment below once tuition has been settled.
       </p>
@@ -264,7 +243,7 @@ ob_start();
   <?php endif; ?>
 
   <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-bold text-gray-900 mb-4">Enrollment Steps</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Enrollment Steps</h2>
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <?php foreach ($steps as $index => $step): ?>
         <?php
@@ -292,18 +271,6 @@ ob_start();
 
   <div class="grid lg:grid-cols-[1.6fr_1fr] gap-6">
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
-      <div class="flex items-start justify-between gap-4 flex-wrap mb-2">
-        <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Payments</h1>
-        <a href="payment_log.php" class="inline-flex items-center gap-1.5 border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-3 py-2 rounded-lg transition-colors shrink-0">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
-            <circle cx="12" cy="12" r="9" stroke-linecap="round" stroke-linejoin="round"></circle>
-            <path d="M12 7v5l3 3" stroke-linecap="round" stroke-linejoin="round"></path>
-          </svg>
-          Payment Log
-        </a>
-      </div>
-      <p class="text-gray-500 text-sm md:text-base mb-6">View payment history and manage upcoming payments for this child.</p>
-
       <h2 class="text-lg font-bold text-gray-900 mb-5">Fee Breakdown</h2>
 
       <?php if (!$feesConfigured): ?>
@@ -337,7 +304,7 @@ ob_start();
 
       <div class="mt-6 pt-6 border-t border-gray-200">
         <?php if ($uploadMessage): ?>
-          <div class="mb-3 p-3 rounded-lg <?= strpos($uploadMessage, 'successfully') !== false ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700' ?> text-sm">
+          <div class="mb-4 px-4 py-3 rounded-xl <?= strpos($uploadMessage, 'successfully') !== false ? 'bg-status-green-bg text-status-green-text' : 'bg-status-red-bg text-status-red-text' ?> text-sm">
             <?= htmlspecialchars($uploadMessage) ?>
           </div>
         <?php endif; ?>
@@ -374,7 +341,7 @@ ob_start();
                       $rec['paym_status'] === 'verified' ? 'bg-status-green-bg text-status-green-text' :
                       ($rec['paym_status'] === 'rejected' ? 'bg-status-red-bg text-status-red-text' : 'bg-status-amber-bg text-status-amber-text')
                     ?>"><?= htmlspecialchars(strtoupper($rec['paym_status'])) ?></span>
-                    <a href="../<?= htmlspecialchars($rec['paym_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">View</a>
+                    <?php if (!empty($rec['paym_file_path'])): ?><a href="../<?= htmlspecialchars($rec['paym_file_path']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">View</a><?php else: ?><span class="text-xs text-gray-400">No file</span><?php endif; ?>
                     <?php if ($rec['paym_status'] !== 'verified'): ?>
                       <button type="button" onclick="openPaymentModal('<?= htmlspecialchars($inst['key']) ?>')" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Replace</button>
                     <?php endif; ?>
@@ -442,7 +409,7 @@ ob_start();
         <p class="text-sm text-gray-600 mb-2">BDO · GCash</p>
         <p class="text-xs text-gray-400">
           Payments are settled directly through these channels, then verified
-          here using your proof of payment upload — RedeemerHub does not
+          here using your proof of payment upload — enrollero does not
           process payments directly.
         </p>
       </div>
@@ -551,10 +518,10 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payments — RedeemerHub',
+    'pageTitle' => 'Payments — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
-    'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],
+    'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,
     'signOutHref' => '../logout.php',
 ]);
 ?>

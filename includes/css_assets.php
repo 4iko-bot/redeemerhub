@@ -40,6 +40,8 @@
             'amber-text': '#92400E',
             'red-bg': '#FEE2E2',
             'red-text': '#991B1B',
+            'blue-bg': '#DBEAFE',
+            'blue-text': '#1E40AF',
           },
         },
         fontFamily: {

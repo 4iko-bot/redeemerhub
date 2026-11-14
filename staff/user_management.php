@@ -19,7 +19,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email     = trim($_POST['email'] ?? '');
         $role      = $_POST['role'] ?? '';
         $password  = $_POST['password'] ?? '';
+        $empNo     = trim($_POST['emp_no'] ?? '');
+        $phone     = trim($_POST['phone'] ?? '');
 
+        if ($phone !== '' && !preg_match('/^[0-9]{11}$/', $phone)) $errors[] = 'Phone number must be 11 digits.';
+        if ($empNo !== '' && strlen($empNo) > 20) $errors[] = 'Employee number is too long.';
+        if ($empNo !== '') {
+            $dupeEmp = $pdo->prepare('SELECT staff_id FROM staff WHERE staff_emp_no = ? LIMIT 1');
+            $dupeEmp->execute([$empNo]);
+            if ($dupeEmp->fetch()) $errors[] = 'That employee number is already assigned.';
+        }
         if ($firstName === '') $errors[] = 'First name is required.';
         if ($lastName === '') $errors[] = 'Last name is required.';
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'A valid email is required.';
@@ -45,10 +54,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($errors)) {
             $stmt = $pdo->prepare(
-                'INSERT INTO staff (staff_first_name, staff_last_name, staff_email, staff_password, staff_role) VALUES (?, ?, ?, ?, ?)'
+                'INSERT INTO staff (staff_first_name, staff_last_name, staff_email, staff_password, staff_emp_no, staff_phone, staff_role) VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
-            $stmt->execute([$firstName, $lastName, $email, password_hash($password, PASSWORD_DEFAULT), $role]);
-            $message = 'Staff account created for ' . htmlspecialchars($firstName . ' ' . $lastName) . '.';
+            $stmt->execute([$firstName, $lastName, $email, password_hash($password, PASSWORD_DEFAULT), $empNo !== '' ? $empNo : null, $phone !== '' ? $phone : null, $role]);
+            $message = 'Employee account created for ' . htmlspecialchars($firstName . ' ' . $lastName) . '.';
+        }
+    }
+
+    if ($action === 'edit_staff') {
+        $staffId   = (int) ($_POST['staff_id'] ?? 0);
+        $firstName = trim($_POST['first_name'] ?? '');
+        $lastName  = trim($_POST['last_name'] ?? '');
+        $email     = trim($_POST['email'] ?? '');
+        $empNo     = trim($_POST['emp_no'] ?? '');
+        $phone     = trim($_POST['phone'] ?? '');
+
+        if (!$staffId) $errors[] = 'Missing employee.';
+        if ($firstName === '') $errors[] = 'First name is required.';
+        if ($lastName === '') $errors[] = 'Last name is required.';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'A valid email is required.';
+        if ($phone !== '' && !preg_match('/^[0-9]{11}$/', $phone)) $errors[] = 'Phone number must be 11 digits.';
+        if (empty($errors)) {
+            $d = $pdo->prepare('SELECT staff_id FROM staff WHERE staff_email = ? AND staff_id <> ? LIMIT 1');
+            $d->execute([$email, $staffId]);
+            if ($d->fetch()) $errors[] = 'That email is already registered to another employee.';
+            $d = $pdo->prepare('SELECT user_id FROM users WHERE user_email = ? LIMIT 1');
+            $d->execute([$email]);
+            if ($d->fetch()) $errors[] = 'That email is already registered to a parent/student account.';
+            if ($empNo !== '') {
+                $d = $pdo->prepare('SELECT staff_id FROM staff WHERE staff_emp_no = ? AND staff_id <> ? LIMIT 1');
+                $d->execute([$empNo, $staffId]);
+                if ($d->fetch()) $errors[] = 'That employee number is already assigned.';
+            }
+        }
+        if (empty($errors)) {
+            $pdo->prepare('UPDATE staff SET staff_first_name = ?, staff_last_name = ?, staff_email = ?, staff_emp_no = ?, staff_phone = ? WHERE staff_id = ?')
+                ->execute([$firstName, $lastName, $email, $empNo !== '' ? $empNo : null, $phone !== '' ? $phone : null, $staffId]);
+            $message = 'Employee details updated.';
+        }
+    }
+
+    if ($action === 'reset_staff_password') {
+        $staffId  = (int) ($_POST['staff_id'] ?? 0);
+        $password = $_POST['password'] ?? '';
+        if (!$staffId) {
+            $errors[] = 'Missing employee.';
+        } elseif (strlen($password) < 8) {
+            $errors[] = 'Password must be at least 8 characters.';
+        } else {
+            $pdo->prepare('UPDATE staff SET staff_password = ? WHERE staff_id = ?')
+                ->execute([password_hash($password, PASSWORD_DEFAULT), $staffId]);
+            $message = 'Password reset. Share the new temporary password with the employee directly.';
         }
     }
 
@@ -152,6 +208,7 @@ if ($tab !== 'accounts' || !in_array($typeFilter, $userRoleOptions, true)) {
 $staffSortMap = [
     'name'   => [['staff_last_name', 'dir'], ['staff_first_name', 'dir']],
     'email'  => [['staff_email', 'dir']],
+    'empno'  => [['staff_emp_no', 'dir']],
     'role'   => [['staff_role', 'dir'], ['staff_last_name', 'asc']],
     'status' => [['staff_is_active', 'inv'], ['staff_last_name', 'asc']],
     'joined' => [['staff_created_at', 'dir']],
@@ -196,8 +253,8 @@ if ($tab === 'staff') {
     $staffSql = 'SELECT * FROM staff WHERE 1=1';
     $staffParams = [];
     if ($search !== '') {
-        $staffSql .= ' AND (staff_first_name LIKE ? OR staff_last_name LIKE ? OR staff_email LIKE ?)';
-        $staffParams = ["%$search%", "%$search%", "%$search%"];
+        $staffSql .= ' AND (staff_first_name LIKE ? OR staff_last_name LIKE ? OR staff_email LIKE ? OR staff_emp_no LIKE ?)';
+        $staffParams = ["%$search%", "%$search%", "%$search%", "%$search%"];
     }
     if ($roleFilter !== '') {
         $staffSql .= ' AND staff_role = ?';
@@ -315,28 +372,26 @@ ob_start();
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
     <div>
       <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">User Management</h1>
-      <p class="text-gray-500 text-sm md:text-base">Manage staff accounts and parent/student account access.</p>
+      <p class="text-gray-500 text-sm md:text-base">Manage employees (faculty and staff) and parent/student account access.</p>
     </div>
     <?php if ($tab === 'staff'): ?>
       <button type="button" onclick="document.getElementById('addStaffModal').classList.remove('hidden'); document.getElementById('addStaffModal').classList.add('flex');" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">
-        + Add Staff Account
+        + Add Employee
       </button>
     <?php endif; ?>
   </div>
 
   <?php if ($message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+    <?= ui_alert('success', htmlspecialchars($message)) ?>
   <?php endif; ?>
   <?php if (!empty($errors)): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm space-y-1">
-      <?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error) ?></p><?php endforeach; ?>
-    </div>
+    <?= ui_alert_list('error', $errors) ?>
   <?php endif; ?>
 
   <!--TABS-->
   <div class="inline-flex bg-gray-100 rounded-lg p-1 mb-6">
     <a href="<?= htmlspecialchars($url(['tab' => 'staff'] + $blankFilters)) ?>" <?= $tab === 'staff' ? 'aria-current="page"' : '' ?> class="flex items-center gap-2 px-4 py-2 text-sm rounded-md transition-colors <?= $tab === 'staff' ? 'bg-white text-primary font-semibold shadow-sm ring-1 ring-gray-200' : 'text-gray-500 font-medium hover:text-gray-700' ?>">
-      Staff Accounts
+      Employees
       <span class="text-xs font-semibold px-1.5 py-0.5 rounded-md <?= $tab === 'staff' ? 'bg-primary/10 text-primary' : 'bg-gray-200 text-gray-600' ?>"><?= $staffTotal ?></span>
     </a>
     <a href="<?= htmlspecialchars($url(['tab' => 'accounts'] + $blankFilters)) ?>" <?= $tab === 'accounts' ? 'aria-current="page"' : '' ?> class="flex items-center gap-2 px-4 py-2 text-sm rounded-md transition-colors <?= $tab === 'accounts' ? 'bg-white text-primary font-semibold shadow-sm ring-1 ring-gray-200' : 'text-gray-500 font-medium hover:text-gray-700' ?>">
@@ -353,7 +408,7 @@ ob_start();
       <input type="hidden" name="dir" value="<?= htmlspecialchars($sortDir) ?>">
     <?php endif; ?>
     <div class="flex-1 min-w-[200px]">
-      <label class="block text-xs font-medium text-gray-600 mb-1">Search by name or email</label>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Search by name, email or employee no.</label>
       <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="e.g. Dela Cruz" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
     </div>
     <?php if ($tab === 'staff'): ?>
@@ -400,6 +455,7 @@ ob_start();
       <table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr class="text-left text-xs font-semibold text-gray-500">
+            <?php $sortableTh('empno', 'Employee No.'); ?>
             <?php $sortableTh('name', 'Name'); ?>
             <?php $sortableTh('email', 'Email'); ?>
             <?php $sortableTh('role', 'Role'); ?>
@@ -410,12 +466,13 @@ ob_start();
         </thead>
         <tbody class="divide-y divide-gray-100">
           <?php if (empty($staffList)): ?>
-            <tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">No staff accounts match your search.</td></tr>
+            <tr><td colspan="7" class="px-5 py-8 text-center text-gray-500">No employees match your search.</td></tr>
           <?php endif; ?>
           <?php foreach ($staffList as $s): ?>
             <tr class="hover:bg-gray-50 <?= $s['staff_is_active'] ? '' : 'opacity-50' ?>">
+              <td class="px-5 py-3 text-gray-600"><?= $s['staff_emp_no'] ? htmlspecialchars($s['staff_emp_no']) : '—' ?></td>
               <td class="px-5 py-3 text-gray-900 font-medium"><?= htmlspecialchars($s['staff_first_name'] . ' ' . $s['staff_last_name']) ?></td>
-              <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars($s['staff_email']) ?></td>
+              <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars($s['staff_email']) ?><?php if ($s['staff_phone']): ?><br><span class="text-xs text-gray-400"><?= htmlspecialchars($s['staff_phone']) ?></span><?php endif; ?></td>
               <td class="px-5 py-3">
                 <form method="POST" class="inline-flex items-center gap-1.5">
                   <input type="hidden" name="action" value="update_staff_role">
@@ -433,18 +490,22 @@ ob_start();
                 </span>
               </td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y', strtotime($s['staff_created_at']))) ?></td>
-              <td class="px-5 py-3 text-right">
-                <?php if ($s['staff_id'] != $loggedInUserId): ?>
-                  <form method="POST" class="inline-flex" onsubmit="return confirm('<?= $s['staff_is_active'] ? 'Deactivate' : 'Reactivate' ?> this staff account?');">
-                    <input type="hidden" name="action" value="toggle_staff_active">
-                    <input type="hidden" name="staff_id" value="<?= $s['staff_id'] ?>">
-                    <button type="submit" class="text-xs font-medium px-3 py-1.5 rounded-lg border <?= $s['staff_is_active'] ? 'border-status-red-text text-status-red-text hover:bg-status-red-bg' : 'border-status-green-text text-status-green-text hover:bg-status-green-bg' ?> transition-colors">
-                      <?= $s['staff_is_active'] ? 'Deactivate' : 'Reactivate' ?>
-                    </button>
-                  </form>
-                <?php else: ?>
-                  <span class="text-xs text-gray-400">This is you</span>
-                <?php endif; ?>
+              <td class="px-5 py-3">
+                <div class="flex items-center justify-end gap-2">
+                  <button type="button" onclick='openEditEmployee(<?= htmlspecialchars(json_encode(['id' => (int) $s['staff_id'], 'first' => $s['staff_first_name'], 'last' => $s['staff_last_name'], 'email' => $s['staff_email'], 'emp' => $s['staff_emp_no'], 'phone' => $s['staff_phone']]), ENT_QUOTES) ?>)' class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Edit</button>
+                  <button type="button" onclick="openResetPassword(<?= (int) $s['staff_id'] ?>, <?= htmlspecialchars(json_encode($s['staff_first_name'] . ' ' . $s['staff_last_name']), ENT_QUOTES) ?>)" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Reset password</button>
+                  <?php if ($s['staff_id'] != $loggedInUserId): ?>
+                    <form method="POST" class="inline-flex" onsubmit="return confirm('<?= $s['staff_is_active'] ? 'Deactivate' : 'Reactivate' ?> this employee?');">
+                      <input type="hidden" name="action" value="toggle_staff_active">
+                      <input type="hidden" name="staff_id" value="<?= $s['staff_id'] ?>">
+                      <button type="submit" class="text-xs font-medium px-3 py-1.5 rounded-lg border <?= $s['staff_is_active'] ? 'border-status-red-text text-status-red-text hover:bg-status-red-bg' : 'border-forest text-forest hover:bg-status-green-bg' ?> transition-colors">
+                        <?= $s['staff_is_active'] ? 'Deactivate' : 'Reactivate' ?>
+                      </button>
+                    </form>
+                  <?php else: ?>
+                    <span class="text-xs text-gray-400">This is you</span>
+                  <?php endif; ?>
+                </div>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -569,7 +630,7 @@ ob_start();
 <div id="addStaffModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
   <div class="bg-white rounded-xl w-full max-w-md p-6">
     <div class="flex items-start justify-between mb-4">
-      <h3 class="text-lg font-bold text-gray-900">Add Staff Account</h3>
+      <h3 class="text-lg font-bold text-gray-900">Add Employee</h3>
       <button type="button" onclick="document.getElementById('addStaffModal').classList.add('hidden'); document.getElementById('addStaffModal').classList.remove('flex');" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
     </div>
     <form method="POST" class="space-y-3">
@@ -588,6 +649,16 @@ ob_start();
         <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
         <input type="email" name="email" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
       </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Employee No. <span class="text-gray-400 font-normal">(optional)</span></label>
+          <input type="text" name="emp_no" maxlength="20" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Phone <span class="text-gray-400 font-normal">(optional)</span></label>
+          <input type="tel" name="phone" maxlength="11" inputmode="numeric" pattern="[0-9]{11}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="09XXXXXXXXX" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        </div>
+      </div>
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Role</label>
         <select name="role" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
@@ -600,18 +671,81 @@ ob_start();
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Temporary Password</label>
         <input type="text" name="password" required minlength="8" placeholder="At least 8 characters" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
-        <p class="text-xs text-gray-400 mt-1">Share this with the new staff member direcy — there's no reset-password flow yet, so they'll need to log in with exactly this.</p>
+        <p class="text-xs text-gray-400 mt-1">Share this with the employee directly. You can reset it later from the Employees table.</p>
       </div>
-      <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors mt-2">Create Staff Account</button>
+      <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors mt-2">Create Employee</button>
     </form>
   </div>
 </div>
+<!-- EDIT EMPLOYEE MODAL -->
+<div id="editEmployeeModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-xl w-full max-w-md p-6">
+    <div class="flex items-start justify-between mb-4">
+      <h3 class="text-lg font-bold text-gray-900">Edit Employee</h3>
+      <button type="button" onclick="closeModalById('editEmployeeModal')" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+    </div>
+    <form method="POST" class="space-y-3">
+      <input type="hidden" name="action" value="edit_staff">
+      <input type="hidden" name="staff_id" id="editStaffId">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="block text-sm font-medium text-gray-700 mb-1">First Name</label><input type="text" name="first_name" id="editFirst" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></div>
+        <div><label class="block text-sm font-medium text-gray-700 mb-1">Last Name</label><input type="text" name="last_name" id="editLast" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></div>
+      </div>
+      <div><label class="block text-sm font-medium text-gray-700 mb-1">Email</label><input type="email" name="email" id="editEmail" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="block text-sm font-medium text-gray-700 mb-1">Employee No.</label><input type="text" name="emp_no" id="editEmp" maxlength="20" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></div>
+        <div><label class="block text-sm font-medium text-gray-700 mb-1">Phone</label><input type="tel" name="phone" id="editPhone" maxlength="11" inputmode="numeric" pattern="[0-9]{11}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></div>
+      </div>
+      <p class="text-xs text-gray-500">To change the role, use the Role dropdown in the table.</p>
+      <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors">Save changes</button>
+    </form>
+  </div>
+</div>
+
+<!-- RESET PASSWORD MODAL -->
+<div id="resetPasswordModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-xl w-full max-w-md p-6">
+    <div class="flex items-start justify-between mb-1">
+      <h3 class="text-lg font-bold text-gray-900">Reset Password</h3>
+      <button type="button" onclick="closeModalById('resetPasswordModal')" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+    </div>
+    <p class="text-sm text-gray-500 mb-4" id="resetPasswordName"></p>
+    <form method="POST" class="space-y-3">
+      <input type="hidden" name="action" value="reset_staff_password">
+      <input type="hidden" name="staff_id" id="resetStaffId">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">New temporary password</label>
+        <input type="text" name="password" required minlength="8" placeholder="At least 8 characters" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+      </div>
+      <button type="submit" class="w-full bg-primary hover:bg-primary-hover text-white font-medium py-2.5 rounded-lg transition-colors">Reset password</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  function showModalById(id) { var m = document.getElementById(id); m.classList.remove('hidden'); m.classList.add('flex'); }
+  function closeModalById(id) { var m = document.getElementById(id); m.classList.add('hidden'); m.classList.remove('flex'); }
+  function openEditEmployee(e) {
+    document.getElementById('editStaffId').value = e.id;
+    document.getElementById('editFirst').value = e.first;
+    document.getElementById('editLast').value = e.last;
+    document.getElementById('editEmail').value = e.email;
+    document.getElementById('editEmp').value = e.emp || '';
+    document.getElementById('editPhone').value = e.phone || '';
+    showModalById('editEmployeeModal');
+  }
+  function openResetPassword(id, name) {
+    document.getElementById('resetStaffId').value = id;
+    document.getElementById('resetPasswordName').textContent = name;
+    showModalById('resetPasswordModal');
+  }
+</script>
 <?php
 $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'User Management — RedeemerHub',
+    'pageTitle' => 'User Management — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

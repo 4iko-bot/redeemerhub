@@ -39,14 +39,14 @@ $activeStudentId = get_active_student_id();
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-3xl w-full mx-auto">
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Your Children</h1>
     <p class="text-gray-500 text-sm md:text-base">Switch between children linked to your account, or start a new enrollment. If your child already has a record but it's not showing here, contact the ICT office to have it linked to your account.</p>
   </div>
 
   <?php if (isset($_GET['error'])): ?>
-    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
       That child isn't linked to your account.
     </div>
   <?php endif; ?>
@@ -104,7 +104,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Your Children — RedeemerHub',
+    'pageTitle' => 'Your Children — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

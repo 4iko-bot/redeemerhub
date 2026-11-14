@@ -6,18 +6,13 @@ require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
 
 $currentSy = get_current_school_year($pdo);
-$studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
-$studentStmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
-$studentStmt->execute([$studentId]);
-$student = $studentStmt->fetch();
-if (!$student) {
-    clear_active_student();
-    header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
-    exit;
+[$studentId, $student] = load_active_student_soft($pdo, $loggedInUserId);
+$enrollment = null;
+if ($studentId !== null) {
+    $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
+    $enrollStmt->execute([$studentId, $currentSy['sy_id']]);
+    $enrollment = $enrollStmt->fetch();
 }
-$enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
-$enrollStmt->execute([$studentId, $currentSy['sy_id']]);
-$enrollment = $enrollStmt->fetch();
 
 $scholarships = $pdo->query("SELECT * FROM scholarships WHERE schol_status = 'active' ORDER BY schol_title")->fetchAll();
 
@@ -114,18 +109,17 @@ function statusBadgeClasses(string $status): string {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-5xl w-full mx-auto">
-  <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Scholarships & Discounts</h1>
-  <p class="text-gray-500 text-sm md:text-base mb-6">Available scholarships for S.Y. <?= htmlspecialchars($currentSy['sy_label']) ?>.</p>
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?= ui_header('Scholarships & Discounts', 'Available scholarships for S.Y. ' . htmlspecialchars($currentSy['sy_label']) . '.') ?>
 
   <?php if (!$enrollment): ?>
-    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 text-sm text-amber-800">
-      Please finish the Registration Form for this child first — scholarship applications are tied to this year's enrollment.
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm"><p><span class="font-semibold">Please finish the Registration Form first.</span> This page is available, but you can't apply for a scholarship until the child's registration form has been submitted. <a href="enrollment.php" class="underline font-semibold">Go to Enrollment</a></p>
     </div>
   <?php endif; ?>
 
+
   <?php if ($message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+    <?= ui_alert('success', htmlspecialchars($message)) ?>
   <?php endif; ?>
 
   <div class="space-y-4">
@@ -194,10 +188,10 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Scholarships — RedeemerHub',
+    'pageTitle' => 'Scholarships — enrollero',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
-    'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],
+    'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,
     'signOutHref' => '../logout.php',
 ]);
 ?>

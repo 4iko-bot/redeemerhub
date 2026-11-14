@@ -3,6 +3,7 @@ $allowedRoles = ['admissions'];
 require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/review_reasons.php';
 
 $enrollmentId = (int) ($_GET['id'] ?? 0);
 
@@ -36,14 +37,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if (in_array($action, ['approve', 'reject'], true)) {
+        $reason = trim($_POST['review_reason'] ?? '');
+        $note   = trim($_POST['review_note'] ?? '');
+
+        if ($action === 'reject' && ($err = validate_reject_review($reason, $note, ADMISSIONS_REJECT_REASONS)) !== '') {
+            header('Location: admissions_view.php?id=' . $enrollmentId . '&error=' . ($reason === '' ? 'need_reason' : 'need_note'));
+            exit;
+        }
+
         $newStatus = $action === 'approve' ? 'approved' : 'rejected';
         // $loggedInUserId here is the staff_id (see staff_auth_check.php)
         $stmt = $pdo->prepare(
             'UPDATE enrollments
-             SET enrollment_status = ?, enrollment_reviewed_by = ?, enrollment_reviewed_at = NOW()
+             SET enrollment_status = ?, enrollment_reviewed_by = ?, enrollment_reviewed_at = NOW(),
+                 enrollment_review_reason = ?, enrollment_review_note = ?
              WHERE enrollment_id = ?'
         );
-        $stmt->execute([$newStatus, $loggedInUserId, $enrollmentId]);
+        $stmt->execute([
+            $newStatus, $loggedInUserId,
+            $action === 'reject' ? $reason : null,
+            $note !== '' ? $note : null,
+            $enrollmentId,
+        ]);
         header('Location: admissions.php?updated=1');
         exit;
     }
@@ -53,6 +68,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 $docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_enrollment_id = ? ORDER BY doc_type');
 $docsStmt->execute([$enrollmentId]);
 $documents = $docsStmt->fetchAll();
+
+// Payment history incl. Treasury notes, so Admissions sees any payment issues on this application.
+$payStmt = $pdo->prepare('SELECT * FROM payments WHERE paym_enrollment_id = ? ORDER BY paym_uploaded_at DESC');
+$payStmt->execute([$enrollmentId]);
+$paymentHistory = $payStmt->fetchAll();
 
 $statusStyles = [
     'submitted' => 'bg-status-amber-bg text-status-amber-text',
@@ -83,6 +103,19 @@ ob_start();
   <?php if (isset($_GET['error']) && $_GET['error'] === 'must_confirm'): ?>
     <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
       You must confirm that you've reviewed the submitted documents before approving.
+    </div>
+  <?php endif; ?>
+
+  <?php if (isset($_GET['error']) && in_array($_GET['error'], ['need_reason', 'need_note'], true)): ?>
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+      <?= $_GET['error'] === 'need_reason' ? 'Please choose a reason for rejecting this application.' : 'Please type out the reason when choosing "Other".' ?>
+    </div>
+  <?php endif; ?>
+
+  <?php $prevReview = review_text($app['enrollment_review_reason'] ?? null, $app['enrollment_review_note'] ?? null, ADMISSIONS_REJECT_REASONS); ?>
+  <?php if ($prevReview !== ''): ?>
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm">
+      <span class="font-semibold">Review note on file:</span> <?= htmlspecialchars($prevReview) ?>
     </div>
   <?php endif; ?>
 
@@ -127,6 +160,29 @@ ob_start();
     <?php endif; ?>
   </div>
 
+  <!--PAYMENT HISTORY + TREASURY NOTES-->
+  <?php if (!empty($paymentHistory)): ?>
+    <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+      <h2 class="text-xl font-bold text-gray-900 mb-5">Payments &amp; Treasury Notes</h2>
+      <div class="space-y-3">
+        <?php foreach ($paymentHistory as $pay): ?>
+          <?php $pNote = review_text($pay['paym_review_reason'] ?? null, $pay['paym_review_note'] ?? null, PAYMENT_REJECT_REASONS); ?>
+          <div class="border border-gray-200 rounded-lg px-4 py-3">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <span class="text-sm font-medium text-gray-700"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $pay['paym_fee_type']))) ?> · ₱<?= number_format((float) $pay['paym_amount'], 2) ?></span>
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $pay['paym_status'] === 'verified' ? 'bg-status-green-bg text-status-green-text' : ($pay['paym_status'] === 'rejected' ? 'bg-status-red-bg text-status-red-text' : 'bg-status-amber-bg text-status-amber-text') ?>">
+                <?= htmlspecialchars(strtoupper($pay['paym_status'])) ?>
+              </span>
+            </div>
+            <?php if ($pNote !== ''): ?>
+              <p class="text-xs text-gray-500 mt-1.5">Treasury note: <?= htmlspecialchars($pNote) ?></p>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  <?php endif; ?>
+
   <!--APPROVE/REJECT ACTIONS-->
   <?php if ($app['enrollment_status'] === 'submitted'): ?>
     <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
@@ -137,23 +193,34 @@ ob_start();
         </span>
       </label>
 
-      <div class="flex gap-3">
-        <form method="POST" id="approveForm">
-          <input type="hidden" name="action" value="approve">
-          <input type="hidden" name="confirmed_review" id="confirmed_review_input" value="">
-          <button type="submit" id="approveBtn" disabled
+      <form method="POST" id="decisionForm" class="space-y-4">
+        <input type="hidden" name="confirmed_review" id="confirmed_review_input" value="">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Reason <span class="text-gray-400 font-normal">(required to reject)</span></label>
+            <select name="review_reason" id="reviewReason" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+              <option value="">Select a reason…</option>
+              <?php foreach (ADMISSIONS_REJECT_REASONS as $code => $label): ?>
+                <option value="<?= $code ?>"><?= htmlspecialchars($label) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Note <span class="text-gray-400 font-normal">(optional; required for "Other")</span></label>
+            <textarea name="review_note" id="reviewNote" rows="2" maxlength="500" placeholder="Add details the parent should see…" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></textarea>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <button type="submit" name="action" value="approve" id="approveBtn" disabled
             class="bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium px-6 py-2.5 rounded-lg transition-colors">
             Approve Application
           </button>
-        </form>
-        <form method="POST" id="rejectForm">
-          <input type="hidden" name="action" value="reject">
-          <button type="submit" id="rejectBtn" disabled
+          <button type="submit" name="action" value="reject" id="rejectBtn" disabled
             class="border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium px-6 py-2.5 rounded-lg transition-colors">
             Reject Application
           </button>
-        </form>
-      </div>
+        </div>
+      </form>
       <p class="text-xs text-gray-400 mt-3">
         Check the box above to enable these actions.
       </p>
@@ -175,20 +242,18 @@ ob_start();
     });
   }
 
-  const approveForm = document.getElementById('approveForm');
-  if (approveForm) {
-    approveForm.addEventListener('submit', function (e) {
-      if (!confirm('Approve this application? This will notify the student to proceed to payment.')) {
-        e.preventDefault();
-      }
-    });
-  }
-
-  const rejectForm = document.getElementById('rejectForm');
-  if (rejectForm) {
-    rejectForm.addEventListener('submit', function (e) {
-      if (!confirm('Reject this application? This action can be reconsidered later, but the student will need to be informed separately.')) {
-        e.preventDefault();
+  const decisionForm = document.getElementById('decisionForm');
+  if (decisionForm) {
+    decisionForm.addEventListener('submit', function (e) {
+      const action = e.submitter ? e.submitter.value : '';
+      if (action === 'reject') {
+        const reason = document.getElementById('reviewReason').value;
+        const note = document.getElementById('reviewNote').value.trim();
+        if (!reason) { e.preventDefault(); alert('Please choose a reason for rejecting.'); return; }
+        if (reason === 'other' && note === '') { e.preventDefault(); alert('Please type out the reason.'); return; }
+        if (!confirm('Reject this application? The parent will see your reason and can fix and resubmit.')) e.preventDefault();
+      } else if (action === 'approve') {
+        if (!confirm('Approve this application? This will notify the student to proceed to payment.')) e.preventDefault();
       }
     });
   }

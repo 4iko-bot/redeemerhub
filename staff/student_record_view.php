@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['enrollment_status']) && $latestForUpdate) {
         $newStatus = $_POST['enrollment_status'];
         if (in_array($newStatus, ['pending', 'enrolled', 'transferred', 'dropped_out', 'graduated'], true)) {
-            $stmt = $pdo->prepare('UPDATE enrollments SET enrollment_enrollment_status = ? WHERE enrollment_id = ?');
+            $stmt = $pdo->prepare('UPDATE enrollments SET enrollment_standing = ? WHERE enrollment_id = ?');
             $stmt->execute([$newStatus, $latestForUpdate['enrollment_id']]);
             $message = 'Enrollment status updated to ' . strtoupper(str_replace('_', ' ', $newStatus)) . '.';
         }
@@ -92,7 +92,7 @@ if ($enrollment) {
 $student = array_merge($studentRow, [
     'user_email' => $submitterEmail,
     'enrec_status' => $enrollment['enrollment_status'] ?? 'draft',
-    'enrec_enrollment_status' => $enrollment['enrollment_enrollment_status'] ?? 'pending',
+    'enrec_enrollment_status' => $enrollment['enrollment_standing'] ?? 'pending',
     'enrec_grade_level' => $enrollment['enrollment_grade_level'] ?? '—',
     'enrec_strand' => $enrollment['enrollment_strand'] ?? null,
     'enrec_last_school_attended' => $enrollment['enrollment_last_school_attended'] ?? null,

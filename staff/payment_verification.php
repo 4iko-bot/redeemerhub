@@ -3,6 +3,8 @@ $allowedRoles = ['treasury'];
 require_once __DIR__ . '/../includes/staff_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/review_reasons.php';
+require_once __DIR__ . '/../includes/fees.php';
 
 function peso($amount) {
   return '₱' . number_format($amount, 2, '.', ',');
@@ -15,15 +17,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['paym_id'], $_POST['ac
     $action = $_POST['action'];
 
     if (in_array($action, ['verify', 'reject'], true)) {
+        $reason = trim($_POST['review_reason'] ?? '');
+        $note   = trim($_POST['review_note'] ?? '');
+
         if (empty($_POST['viewed_proof'])) {
             $actionError = 'You must open and view the proof of payment before verifying or rejecting.';
+        } elseif ($action === 'reject' && ($err = validate_reject_review($reason, $note, PAYMENT_REJECT_REASONS)) !== '') {
+            $actionError = $err;
         } else {
             $newStatus = $action === 'verify' ? 'verified' : 'rejected';
-            $stmt = $pdo->prepare(
-                'UPDATE payments SET paym_status = ?, paym_reviewed_by = ?, paym_reviewed_at = NOW() WHERE paym_id = ?'
-            );
-            $stmt->execute([$newStatus, $loggedInUserId, $paymId]);
-            $actionMessage = 'Payment ' . $newStatus . ' successfully.';
+            $pdo->beginTransaction();
+            try {
+                // Verify keeps only the optional note; reject keeps reason + note.
+                $stmt = $pdo->prepare(
+                    'UPDATE payments SET paym_status = ?, paym_reviewed_by = ?, paym_reviewed_at = NOW(),
+                            paym_review_reason = ?, paym_review_note = ?
+                     WHERE paym_id = ? AND paym_status = "pending"'
+                );
+                $stmt->execute([
+                    $newStatus, $loggedInUserId,
+                    $action === 'reject' ? $reason : null,
+                    $note !== '' ? $note : null,
+                    $paymId,
+                ]);
+
+                // Verifying the first installment makes the student officially enrolled.
+                if ($action === 'verify' && $stmt->rowCount() > 0) {
+                    $pStmt = $pdo->prepare('SELECT paym_enrollment_id, paym_fee_type FROM payments WHERE paym_id = ?');
+                    $pStmt->execute([$paymId]);
+                    $pRow = $pStmt->fetch();
+                    if ($pRow && $pRow['paym_enrollment_id'] && in_array($pRow['paym_fee_type'], [FIRST_INSTALLMENT_KEY, 'downpayment', 'tuition'], true)) {
+                        mark_enrolled($pdo, (int) $pRow['paym_enrollment_id']);
+                    }
+                }
+                $pdo->commit();
+                $actionMessage = 'Payment ' . $newStatus . ' successfully.';
+            } catch (Exception $e) {
+                $pdo->rollBack();
+                $actionError = 'Something went wrong saving the review. Please try again.';
+            }
         }
     }
 }
@@ -151,6 +183,10 @@ ob_start();
                 <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$p['paym_status']] ?? 'bg-gray-100 text-gray-600' ?>">
                   <?= htmlspecialchars(strtoupper($p['paym_status'])) ?>
                 </span>
+                <?php $noteText = review_text($p['paym_review_reason'] ?? null, $p['paym_review_note'] ?? null, PAYMENT_REJECT_REASONS); ?>
+                <?php if ($noteText !== ''): ?>
+                  <p class="text-xs text-gray-500 mt-1 max-w-[220px]">Note: <?= htmlspecialchars($noteText) ?></p>
+                <?php endif; ?>
               </td>
               <td class="px-5 py-3">
                 <div class="flex items-center justify-end gap-2 flex-wrap">
@@ -161,24 +197,16 @@ ob_start();
                   </a>
 
                   <?php if ($p['paym_status'] === 'pending'): ?>
-                    <form method="POST" class="verify-form inline">
-                      <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
-                      <input type="hidden" name="action" value="verify">
-                      <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
-                      <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
-                        class="action-btn bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                        Verify
-                      </button>
-                    </form>
-                    <form method="POST" class="reject-form inline">
-                      <input type="hidden" name="paym_id" value="<?= $p['paym_id'] ?>">
-                      <input type="hidden" name="action" value="reject">
-                      <input type="hidden" name="viewed_proof" class="viewed-flag" data-for="<?= $p['paym_id'] ?>" value="">
-                      <button type="submit" data-for="<?= $p['paym_id'] ?>" disabled
-                        class="action-btn border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                        Reject
-                      </button>
-                    </form>
+                    <button type="button" data-for="<?= $p['paym_id'] ?>" disabled
+                      onclick="openReview(<?= (int) $p['paym_id'] ?>, 'verify', <?= htmlspecialchars(json_encode(trim(($p['student_first_name'] ?? '') . ' ' . ($p['student_last_name'] ?? ''))), ENT_QUOTES) ?>)"
+                      class="action-btn bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                      Verify
+                    </button>
+                    <button type="button" data-for="<?= $p['paym_id'] ?>" disabled
+                      onclick="openReview(<?= (int) $p['paym_id'] ?>, 'reject', <?= htmlspecialchars(json_encode(trim(($p['student_first_name'] ?? '') . ' ' . ($p['student_last_name'] ?? ''))), ENT_QUOTES) ?>)"
+                      class="action-btn border border-status-red-text text-status-red-text hover:bg-status-red-bg disabled:border-gray-300 disabled:text-gray-300 disabled:cursor-not-allowed font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
+                      Reject
+                    </button>
                   <?php endif; ?>
                 </div>
               </td>
@@ -190,28 +218,80 @@ ob_start();
   <?php endif; ?>
 </div>
 
+<!-- REVIEW MODAL (verify = optional note, reject = reason + note) -->
+<div id="reviewModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
+    <div class="flex items-start justify-between mb-1">
+      <h3 class="text-lg font-bold text-gray-900" id="reviewTitle">Review payment</h3>
+      <button type="button" onclick="closeReview()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+    </div>
+    <p class="text-sm text-gray-500 mb-4" id="reviewSubtitle"></p>
+    <form method="POST" class="space-y-3" id="reviewForm">
+      <input type="hidden" name="paym_id" id="reviewPaymId">
+      <input type="hidden" name="action" id="reviewAction">
+      <input type="hidden" name="viewed_proof" value="1">
+      <div id="reasonWrap" class="hidden">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Reason <span class="text-red-500">*</span></label>
+        <select name="review_reason" id="reviewReason" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+          <option value="">Select a reason…</option>
+          <?php foreach (PAYMENT_REJECT_REASONS as $code => $label): ?>
+            <option value="<?= $code ?>"><?= htmlspecialchars($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1" id="noteLabel">Note (optional)</label>
+        <textarea name="review_note" id="reviewNote" rows="3" maxlength="500" placeholder="Add details the parent should see…" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"></textarea>
+        <p class="text-xs text-gray-400 mt-1">The parent can see this note on their Payments page.</p>
+      </div>
+      <p id="reviewError" class="hidden text-sm text-status-red-text"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeReview()" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Cancel</button>
+        <button type="submit" id="reviewSubmit" class="font-medium text-sm px-4 py-2 rounded-lg text-white transition-colors"></button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
+  // Action buttons stay disabled until the proof has been opened.
   document.querySelectorAll('.view-link').forEach(function (link) {
     link.addEventListener('click', function () {
       const id = this.dataset.viewedFor;
-      document.querySelectorAll(`[data-for="${id}"]`).forEach(function (el) {
-        if (el.classList.contains('action-btn')) el.disabled = false;
-        if (el.classList.contains('viewed-flag')) el.value = '1';
-      });
-      const hint = document.querySelector(`.hint-${id}`);
-      if (hint) hint.style.display = 'none';
+      document.querySelectorAll('.action-btn[data-for="' + id + '"]').forEach(function (el) { el.disabled = false; });
     });
   });
 
-  document.querySelectorAll('.verify-form').forEach(function (f) {
-    f.addEventListener('submit', function (e) {
-      if (!confirm('Verify this payment? This confirms the amount and proof are correct.')) e.preventDefault();
-    });
-  });
-  document.querySelectorAll('.reject-form').forEach(function (f) {
-    f.addEventListener('submit', function (e) {
-      if (!confirm('Reject this payment submission?')) e.preventDefault();
-    });
+  function openReview(paymId, mode, studentName) {
+    const isReject = mode === 'reject';
+    document.getElementById('reviewPaymId').value = paymId;
+    document.getElementById('reviewAction').value = mode;
+    document.getElementById('reviewTitle').textContent = isReject ? 'Reject payment' : 'Verify payment';
+    document.getElementById('reviewSubtitle').textContent = (studentName || 'Student') + (isReject ? ' — choose why, so the parent knows what to fix.' : ' — confirms the amount and proof are correct.');
+    document.getElementById('reasonWrap').classList.toggle('hidden', !isReject);
+    document.getElementById('reviewReason').value = '';
+    document.getElementById('reviewNote').value = '';
+    document.getElementById('noteLabel').textContent = isReject ? 'Note (required if reason is "Other")' : 'Note (optional)';
+    document.getElementById('reviewError').classList.add('hidden');
+    const btn = document.getElementById('reviewSubmit');
+    btn.textContent = isReject ? 'Reject payment' : 'Verify payment';
+    btn.className = 'font-medium text-sm px-4 py-2 rounded-lg text-white transition-colors ' + (isReject ? 'bg-danger hover:bg-red-900' : 'bg-forest hover:bg-forest-hover');
+    document.getElementById('reviewModal').classList.remove('hidden');
+    document.getElementById('reviewModal').classList.add('flex');
+  }
+  function closeReview() {
+    document.getElementById('reviewModal').classList.add('hidden');
+    document.getElementById('reviewModal').classList.remove('flex');
+  }
+  document.getElementById('reviewForm').addEventListener('submit', function (e) {
+    const isReject = document.getElementById('reviewAction').value === 'reject';
+    const err = document.getElementById('reviewError');
+    if (isReject) {
+      const reason = document.getElementById('reviewReason').value;
+      const note = document.getElementById('reviewNote').value.trim();
+      if (!reason) { e.preventDefault(); err.textContent = 'Please choose a reason.'; err.classList.remove('hidden'); return; }
+      if (reason === 'other' && note === '') { e.preventDefault(); err.textContent = 'Please type out the reason.'; err.classList.remove('hidden'); return; }
+    }
   });
 </script>
 <?php

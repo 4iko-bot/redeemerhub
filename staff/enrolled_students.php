@@ -18,7 +18,7 @@ $sql = "SELECT e.*, s.student_first_name, s.student_last_name, s.student_lrn, s.
         FROM enrollments e
         JOIN students s ON s.student_id = e.enrollment_student_id
         LEFT JOIN users u ON u.user_id = e.enrollment_submitted_by
-        WHERE e.enrollment_sy_id = ? AND e.enrollment_enrollment_status = 'enrolled'";
+        WHERE e.enrollment_sy_id = ? AND e.enrollment_standing = 'enrolled'";
 $params = [$currentSy['sy_id']];
 
 if ($search !== '') {
@@ -43,7 +43,7 @@ $statsStmt = $pdo->prepare(
         SUM(enrollment_grade_level IN ('Grade 7','Grade 8','Grade 9','Grade 10')) AS jhs,
         SUM(enrollment_grade_level IN ('Grade 11','Grade 12')) AS shs
      FROM enrollments
-     WHERE enrollment_sy_id = ? AND enrollment_enrollment_status = 'enrolled'"
+     WHERE enrollment_sy_id = ? AND enrollment_standing = 'enrolled'"
 );
 $statsStmt->execute([$currentSy['sy_id']]);
 $stats = $statsStmt->fetch();
@@ -126,6 +126,7 @@ ob_start();
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($s['enrollment_grade_level']) ?></td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($s['enrollment_strand'] ?: '—') ?></td>
               <td class="px-5 py-3 text-right">
+                <a href="certificate.php?id=<?= (int) $s['enrollment_id'] ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors mr-1">COR</a>
                 <a href="student_record_view.php?id=<?= $s['enrollment_student_id'] ?>&from=enrolled" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
                   View Record
                 </a>

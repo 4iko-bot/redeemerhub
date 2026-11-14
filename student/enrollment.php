@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/enroll_tracker.php';
 require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/review_reasons.php';
 
 $steps = [
   ['label' => 'Registration Form'],
@@ -66,8 +67,8 @@ $isStudentRole = strtolower($loggedInUserRole) === 'student';
 // should never see the "pick a child" screen. If it has no student record
 // yet, drop it straight into a blank form for itself (as if ?new=1 was
 // passed) instead of redirecting through select_student.php.
-if (!$newChildMode && $isStudentRole && empty(get_linked_students($pdo, $loggedInUserId))) {
-    $newChildMode = true;
+if (!$newChildMode && empty(get_linked_students($pdo, $loggedInUserId))) {
+    $newChildMode = true; // no child yet (student OR parent): show the blank form right away
 }
 
 // A student account can only ever register itself once — if it already has
@@ -85,7 +86,7 @@ if (!$newChildMode) {
 
     if (!$student) {
         clear_active_student();
-        header('Location: ' . ($isStudentRole ? 'enrollment.php?new=1' : 'select_student.php'));
+        header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
         exit;
     }
 
@@ -131,6 +132,9 @@ $formData = [
 $errors = [];
 $saved = false;
 
+$enrollmentOpen = is_enrollment_open($currentSy);
+$blocksNewApplication = !$enrollmentOpen && (!$enrollment || $enrollment['enrollment_status'] === 'draft');
+
 //HANDLE FORM SUBMISSION =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($formData as $key => $_) {
@@ -140,6 +144,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (isset($_POST['save_record'])) {
+        // Closed period: stop NEW applications (no record yet, or still a draft).
+        // Already-submitted applications can keep being corrected and processed.
+        if (!$enrollmentOpen && (!$enrollment || $enrollment['enrollment_status'] === 'draft')) {
+            $errors[] = enrollment_closed_message($currentSy) . ' New applications are not being accepted.';
+        }
         if ($formData['lrn'] === '') $errors[] = 'LRN is required.';
         if ($formData['lastName'] === '') $errors[] = 'Last Name is required.';
         if ($formData['firstName'] === '') $errors[] = 'First Name is required.';
@@ -195,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($enrollment) {
                     $updE = $pdo->prepare(
-                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = "submitted" WHERE enrollment_id = ?'
+                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = "submitted", enrollment_review_reason = NULL, enrollment_review_note = NULL WHERE enrollment_id = ?'
                     );
                     $updE->execute([
                         $formData['gradeLevel'], $formData['strand'] !== '' ? $formData['strand'] : null,
@@ -247,13 +256,32 @@ ob_start();
 ?>
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
 
+  <?php if ($enrollment && $enrollment['enrollment_status'] === 'rejected'): ?>
+    <?php $rejText = review_text($enrollment['enrollment_review_reason'] ?? null, $enrollment['enrollment_review_note'] ?? null, ADMISSIONS_REJECT_REASONS); ?>
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
+      <p class="font-semibold">Your application was returned by the Admissions Office.</p>
+      <?php if ($rejText !== ''): ?><p class="mt-1">Reason: <?= htmlspecialchars($rejText) ?></p><?php endif; ?>
+      <p class="mt-1">Please correct the form or documents and submit again.</p>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($blocksNewApplication): ?>
+    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+      <?= htmlspecialchars(enrollment_closed_message($currentSy)) ?> You can't submit a new application right now.
+    </div>
+  <?php endif; ?>
+
   <?php if ($newChildMode && $isStudentRole): ?>
     <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
       Let's get you registered — fill out the form below to start your enrollment.
     </div>
   <?php elseif ($newChildMode): ?>
     <div class="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-sm text-primary">
-      You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to your children</a>
+      <?php if (!empty(get_linked_students($pdo, $loggedInUserId))): ?>
+        You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to your children</a>
+      <?php else: ?>
+        Welcome! Fill out your child's registration form below to start the enrollment.
+      <?php endif; ?>
     </div>
   <?php endif; ?>
 

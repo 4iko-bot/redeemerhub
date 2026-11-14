@@ -2,7 +2,7 @@
 // includes/db.php — database connection setup
 
 $host     = "localhost";
-$dbName   = "enrollero_db";
+$dbName   = "redeemerhub_db";
 $dbUser   = "root";
 $dbPass   = "";
 

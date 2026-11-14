@@ -78,17 +78,23 @@ function resolve_active_student(PDO $pdo, int $userId): ?int {
     return null;
 }
 
+// Where to send an account that has no active child selected.
+// Parent with no children yet -> straight into the enrollment form.
+// Parent with several children  -> the child picker.
+function no_active_student_url(PDO $pdo, int $userId, string $prefix = ''): string {
+    if (empty(get_linked_students($pdo, $userId))) {
+        return $prefix . 'enrollment.php?new=1';
+    }
+    return $prefix . 'select_student.php';
+}
+
 function require_active_student(PDO $pdo, int $userId, string $userRole): int {
     $studentId = resolve_active_student($pdo, $userId);
     if ($studentId !== null) {
         return $studentId;
     }
 
-    if (strtolower($userRole) === 'student') {
-        header('Location: enrollment.php?new=1');
-    } else {
-        header('Location: select_student.php');
-    }
+    header('Location: ' . no_active_student_url($pdo, $userId));
     exit;
 }
 ?>

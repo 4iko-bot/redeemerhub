@@ -43,7 +43,7 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
         // Admissions approved — now it depends on payment verification.
         $payStmt = $pdo->prepare(
             "SELECT paym_status FROM payments
-             WHERE paym_enrollment_id = ? AND paym_fee_type = 'tuition'
+             WHERE paym_enrollment_id = ? AND paym_fee_type IN ('installment_1', 'downpayment', 'tuition')
              ORDER BY paym_uploaded_at DESC LIMIT 1"
         );
         $payStmt->execute([$enrollmentId]);

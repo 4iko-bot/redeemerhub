@@ -9,7 +9,7 @@ $statusFilter = $_GET['status'] ?? '';
 
 // Full archive: one row per student (ever), showing their most recent
 // school year's enrollment status/grade — not scoped to just this year.
-$sql = "SELECT s.*, e.enrollment_id, e.enrollment_status, e.enrollment_enrollment_status, e.enrollment_grade_level, u.user_email
+$sql = "SELECT s.*, e.enrollment_id, e.enrollment_status, e.enrollment_standing, e.enrollment_grade_level, u.user_email
         FROM students s
         LEFT JOIN enrollments e ON e.enrollment_id = (
             SELECT e2.enrollment_id FROM enrollments e2
@@ -25,7 +25,7 @@ if ($search !== '') {
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%";
 }
 if ($statusFilter !== '') {
-    $sql .= ' AND e.enrollment_enrollment_status = ?';
+    $sql .= ' AND e.enrollment_standing = ?';
     $params[] = $statusFilter;
 }
 $sql .= ' ORDER BY s.student_last_name, s.student_first_name';
@@ -100,8 +100,8 @@ ob_start();
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['student_number'] ?: '—') ?></td>
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($r['enrollment_grade_level'] ?? '—') ?></td>
               <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$r['enrollment_enrollment_status']] ?? 'bg-gray-100 text-gray-600' ?>">
-                  <?= htmlspecialchars(strtoupper(str_replace('_', ' ', $r['enrollment_enrollment_status'] ?? 'pending'))) ?>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$r['enrollment_standing']] ?? 'bg-gray-100 text-gray-600' ?>">
+                  <?= htmlspecialchars(strtoupper(str_replace('_', ' ', $r['enrollment_standing'] ?? 'pending'))) ?>
                 </span>
               </td>
               <td class="px-5 py-3 text-right">

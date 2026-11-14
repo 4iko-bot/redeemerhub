@@ -17,7 +17,7 @@ $student = null;
 $enrollment = null;
 
 if ($studentId === null && !empty(get_linked_students($pdo, $loggedInUserId))) {
-    header('Location: select_student.php');
+    header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
     exit;
 }
 

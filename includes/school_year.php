@@ -35,4 +35,35 @@ function get_current_school_year(PDO $pdo): array {
         'sy_is_current' => 1,
     ];
 }
+
+// Is enrollment currently open for this school year row?
+// Open = the manual switch is ON and today falls inside the optional date window.
+// (Rows from before migration 001 have no switch column and are treated as open.)
+function is_enrollment_open(array $sy): bool {
+    if (!array_key_exists('sy_enrollment_status', $sy)) {
+        return true;
+    }
+    if ($sy['sy_enrollment_status'] !== 'open') {
+        return false;
+    }
+    $today = date('Y-m-d');
+    if (!empty($sy['sy_enrollment_start']) && $today < $sy['sy_enrollment_start']) {
+        return false;
+    }
+    if (!empty($sy['sy_enrollment_end']) && $today > $sy['sy_enrollment_end']) {
+        return false;
+    }
+    return true;
+}
+
+// One-line reason shown to parents when enrollment is closed.
+function enrollment_closed_message(array $sy): string {
+    if (($sy['sy_enrollment_status'] ?? 'closed') === 'open') {
+        if (!empty($sy['sy_enrollment_start']) && date('Y-m-d') < $sy['sy_enrollment_start']) {
+            return 'Enrollment for S.Y. ' . $sy['sy_label'] . ' opens on ' . date('F j, Y', strtotime($sy['sy_enrollment_start'])) . '.';
+        }
+        return 'The enrollment period for S.Y. ' . $sy['sy_label'] . ' ended on ' . date('F j, Y', strtotime($sy['sy_enrollment_end'])) . '.';
+    }
+    return 'Enrollment for S.Y. ' . $sy['sy_label'] . ' is currently closed.';
+}
 ?>

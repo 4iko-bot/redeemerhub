@@ -5,6 +5,8 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/enroll_tracker.php';
 require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/fees.php';
+require_once __DIR__ . '/../includes/review_reasons.php';
 
 $currentSy = get_current_school_year($pdo);
 $studentId = require_active_student($pdo, $loggedInUserId, $loggedInUserRole);
@@ -13,7 +15,7 @@ $studentStmt->execute([$studentId]);
 $student = $studentStmt->fetch();
 if (!$student) {
     clear_active_student();
-    header('Location: ' . (strtolower($loggedInUserRole) === 'student' ? 'enrollment.php?new=1' : 'select_student.php'));
+    header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
     exit;
 }
 $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');
@@ -30,19 +32,13 @@ $docConfig = [
     'waiver'      => ['title' => 'Waiver Request of Document', 'status' => 'optional'],
 ];
 
-$tuitionFees = [
-  ['label' => 'Tuition Fee (per unit) (₱977.00 × 15 units)', 'amount' => 14655],
-  ['label' => 'Matriculation / Registration', 'amount' => 1500],
-  ['label' => 'Library Resources Fee', 'amount' => 1000],
-  ['label' => 'ID Fee', 'amount' => 231],
-  ['label' => 'Athletics Development Fee', 'amount' => 200],
-  ['label' => 'Academic Community Adv.', 'amount' => 340],
-  ['label' => 'Guidance Counseling Fee', 'amount' => 274],
-  ['label' => 'Medical & Clinic Fee', 'amount' => 274],
-  ['label' => 'Utility & Security Fee', 'amount' => 600],
-  ['label' => 'Information Technology Fee', 'amount' => 2306],
-  ['label' => 'LMS Resources Fee', 'amount' => 1120],
-];
+// Fees come from the Fee Schedule the Principal/Treasury maintain (staff/fee_schedule.php),
+// for this school year and this child's grade level.
+$tuitionFees = array_map(
+    function ($f) { return ['label' => $f['fee_label'], 'amount' => (float) $f['fee_amount']]; },
+    get_tuition_fees($pdo, (int) $currentSy['sy_id'], $enrollment['enrollment_grade_level'] ?? null)
+);
+$feesConfigured = !empty($tuitionFees);
 
 $steps = [
   ['label' => 'Registration Form'],
@@ -53,7 +49,7 @@ $steps = [
 ];
 
 $grossAssessment = array_sum(array_column($tuitionFees, 'amount'));
-$scholarshipDiscount = 2250;
+$scholarshipDiscount = 0; // no discount amounts are stored for scholarships yet
 $netAmountDue = $grossAssessment - $scholarshipDiscount;
 
 function peso($amount) {
@@ -61,7 +57,7 @@ function peso($amount) {
 }
 
 $currentStep = get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']);
-$canUploadPayment = $currentStep >= 3;
+$canUploadPayment = $currentStep >= 3 && $feesConfigured;
 
 $uploadedByType = [];
 if ($enrollmentId) {
@@ -81,14 +77,9 @@ foreach ($docConfig as $id => $config) {
 $registrationComplete = $currentStep >= 1;
 
 $activePlan = [
-    'label' => 'Quarterly',
-    'badge' => 'QUARTERLY',
-    'installments' => [
-        ['key' => 'downpayment',   'label' => 'Downpayment',     'date' => 'Upon enrollment', 'amount' => 5000],
-        ['key' => 'installment_1', 'label' => '1st Installment', 'date' => 'Aug 20, 2027',     'amount' => 5250],
-        ['key' => 'installment_2', 'label' => '2nd Installment', 'date' => 'Sep 20, 2027',     'amount' => 5250],
-        ['key' => 'installment_3', 'label' => '3rd Installment', 'date' => 'Oct 20, 2027',     'amount' => 5250],
-    ],
+    'label' => 'Installment',
+    'badge' => 'INSTALLMENT',
+    'installments' => $feesConfigured ? build_installments($pdo, (int) $currentSy['sy_id'], (float) $netAmountDue) : [],
 ];
 
 //PULL THIS CHILD'S PAYMENT RECORDS BY INSTALLMENT KEY =====
@@ -195,21 +186,37 @@ foreach ($activePlan['installments'] as $inst) {
 }
 $planFullyPaid = $verifiedCount === count($activePlan['installments']);
 
-$feeReferenceDir = __DIR__ . '/../uploads/fee_references/';
-$uniformPdfExists = file_exists($feeReferenceDir . 'uniform_fees.pdf');
-$booksPdfExists   = file_exists($feeReferenceDir . 'books_fees.pdf');
+// Optional price-list PDFs attached on the Fee Schedule page (per school year).
+$priceListDir = __DIR__ . '/../uploads/fee_references/';
+$priceLists = [];
+foreach (['uniform' => 'Uniform Fees', 'books' => 'Book Fee Schedule'] as $kind => $label) {
+    $file = (int) $currentSy['sy_id'] . '_' . $kind . '_fees.pdf';
+    if (file_exists($priceListDir . $file)) {
+        $priceLists[] = ['label' => $label, 'href' => '../uploads/fee_references/' . $file];
+    }
+}
 
 ob_start();
 ?>
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <?php if ($enrollment && ($enrollment['enrollment_standing'] ?? '') === 'enrolled'): ?>
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm flex items-center justify-between gap-3 flex-wrap">
+      <span><span class="font-semibold">Officially enrolled.</span> Your downpayment has been verified by Treasury.</span>
+      <a href="certificate.php" class="border border-status-green-text font-medium text-xs px-3 py-1.5 rounded-lg hover:bg-white/50 transition-colors">View Certificate of Registration</a>
+    </div>
+  <?php endif; ?>
+
   <?php if (!$canUploadPayment): ?>
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5">
         <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke-linecap="round" stroke-linejoin="round"></path>
       </svg>
       <p class="text-sm text-amber-800">
-        <?php if (!$registrationComplete): ?>
+        <?php if ($currentStep >= 3 && !$feesConfigured): ?>
+          <span class="font-semibold">Tuition fees aren't set for this grade level yet.</span>
+          The school is still finalizing the fee schedule. Please check back soon.
+        <?php elseif (!$registrationComplete): ?>
           <span class="font-semibold">Please finish the Registration Form for this child first.</span>
           Payment can only be submitted once registration, requirements, and assessment are complete.
         <?php elseif (!$allRequiredDocsUploaded): ?>
@@ -229,6 +236,7 @@ ob_start();
       <p class="text-sm text-status-green-text">
         <span class="font-semibold">Payment complete.</span>
         Enrollment is confirmed for this school year.
+        <a href="certificate.php" class="underline font-semibold">View Certificate of Registration</a>
       </p>
     </div>
   <?php elseif ($anyPending): ?>
@@ -298,6 +306,9 @@ ob_start();
 
       <h2 class="text-lg font-bold text-gray-900 mb-5">Fee Breakdown</h2>
 
+      <?php if (!$feesConfigured): ?>
+        <p class="text-sm text-gray-500 py-4"><?= $enrollment ? 'Tuition fees for this grade level have not been set yet.' : 'Your fee breakdown will appear here once the registration form is submitted.' ?></p>
+      <?php endif; ?>
       <div class="divide-y divide-gray-100">
         <?php foreach ($tuitionFees as $fee): ?>
           <div class="flex items-center justify-between py-3 text-sm">
@@ -312,10 +323,12 @@ ob_start();
           <span class="text-gray-500">Gross Assessment</span>
           <span class="font-medium text-gray-900"><?= peso($grossAssessment) ?></span>
         </div>
+        <?php if ($scholarshipDiscount > 0): ?>
         <div class="flex items-center justify-between text-sm">
           <span class="text-gray-500">Scholarships / Discounts</span>
           <span class="font-medium text-status-green-text">(<?= peso($scholarshipDiscount) ?>)</span>
         </div>
+        <?php endif; ?>
         <div class="flex items-center justify-between pt-2">
           <span class="font-semibold text-gray-900">Net Amount Due</span>
           <span class="text-2xl font-bold text-primary"><?= peso($netAmountDue) ?></span>
@@ -348,6 +361,12 @@ ob_start();
                 <div class="min-w-0">
                   <p class="text-sm font-medium text-gray-900"><?= htmlspecialchars($inst['label']) ?></p>
                   <p class="text-xs text-gray-500"><?= htmlspecialchars($inst['date']) ?> · <?= peso($inst['amount']) ?></p>
+                  <?php if ($rec && $rec['paym_status'] === 'rejected'): ?>
+                    <?php $rejNote = review_text($rec['paym_review_reason'] ?? null, $rec['paym_review_note'] ?? null, PAYMENT_REJECT_REASONS); ?>
+                    <p class="text-xs text-status-red-text mt-1">Returned by Treasury<?= $rejNote !== '' ? ': ' . htmlspecialchars($rejNote) : '' ?>. Please upload a new proof.</p>
+                  <?php elseif ($rec && $rec['paym_status'] === 'verified' && !empty($rec['paym_review_note'])): ?>
+                    <p class="text-xs text-gray-500 mt-1">Treasury note: <?= htmlspecialchars($rec['paym_review_note']) ?></p>
+                  <?php endif; ?>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                   <?php if ($rec): ?>
@@ -372,34 +391,19 @@ ob_start();
     </div>
 
     <div class="space-y-6">
+      <?php if (!empty($priceLists)): ?>
       <div class="bg-card border border-gray-200 rounded-xl p-6">
-        <p class="text-xs font-semibold text-gray-500 tracking-wide mb-3">FEE REFERENCE DOCUMENTS</p>
+        <p class="text-xs font-semibold text-gray-500 tracking-wide mb-3">PRICE LISTS</p>
         <div class="space-y-2">
-          <?php if ($uniformPdfExists): ?>
-            <a href="../uploads/fee_references/uniform_fees.pdf" target="_blank" class="flex items-center justify-between border border-gray-200 hover:border-primary hover:bg-blue-50 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-              Uniform Fees
+          <?php foreach ($priceLists as $pl): ?>
+            <a href="<?= htmlspecialchars($pl['href']) ?>" target="_blank" class="flex items-center justify-between border border-gray-200 hover:border-primary hover:bg-blue-50 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 hover:text-primary transition-colors">
+              <?= htmlspecialchars($pl['label']) ?>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M7 17 17 7M7 7h10v10" stroke-linecap="round" stroke-linejoin="round"></path></svg>
             </a>
-          <?php else: ?>
-            <div class="flex items-center justify-between border border-gray-200 rounded-lg px-3 py-2.5 text-sm text-gray-400">
-              Uniform Fees
-              <span class="text-xs">Not yet uploaded</span>
-            </div>
-          <?php endif; ?>
-
-          <?php if ($booksPdfExists): ?>
-            <a href="../uploads/fee_references/books_fees.pdf" target="_blank" class="flex items-center justify-between border border-gray-200 hover:border-primary hover:bg-blue-50 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-              Book Fee Schedule
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M7 17 17 7M7 7h10v10" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-            </a>
-          <?php else: ?>
-            <div class="flex items-center justify-between border border-gray-200 rounded-lg px-3 py-2.5 text-sm text-gray-400">
-              Book Fee Schedule
-              <span class="text-xs">Not yet uploaded</span>
-            </div>
-          <?php endif; ?>
+          <?php endforeach; ?>
         </div>
       </div>
+      <?php endif; ?>
 
       <div class="bg-card border border-gray-200 rounded-xl p-6">
         <div class="flex items-center justify-between mb-4">

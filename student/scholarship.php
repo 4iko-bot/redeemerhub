@@ -12,7 +12,7 @@ $studentStmt->execute([$studentId]);
 $student = $studentStmt->fetch();
 if (!$student) {
     clear_active_student();
-    header('Location: ' . (strtolower($loggedInUserRole) === 'student' ? 'enrollment.php?new=1' : 'select_student.php'));
+    header('Location: ' . no_active_student_url($pdo, $loggedInUserId));
     exit;
 }
 $enrollStmt = $pdo->prepare('SELECT * FROM enrollments WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1');

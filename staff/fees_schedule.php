@@ -1,0 +1,407 @@
+<?php
+$allowedRoles = ['principal', 'treasury'];
+require_once __DIR__ . '/../includes/staff_auth_check.php';
+require_once __DIR__ . '/../includes/sidebar.php';
+require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/fees.php';
+
+$gradeLevels = ['Kinder 1','Kinder 2','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6','Grade 7','Grade 8','Grade 9','Grade 10','Grade 11','Grade 12'];
+$categories = ['tuition' => 'Tuition (part of the payment plan)', 'books' => 'Books', 'uniform' => 'Uniform'];
+
+$message = '';
+$errors = [];
+
+// Which school year are we editing? Defaults to the current one.
+$years = $pdo->query('SELECT sy_id, sy_label, sy_is_current FROM school_years ORDER BY sy_start_date DESC')->fetchAll();
+$currentSy = get_current_school_year($pdo);
+$syId = (int) ($_GET['sy'] ?? $_POST['sy_id'] ?? $currentSy['sy_id']);
+$syLabel = '';
+foreach ($years as $y) { if ((int) $y['sy_id'] === $syId) $syLabel = $y['sy_label']; }
+if ($syLabel === '') { $syId = (int) $currentSy['sy_id']; $syLabel = $currentSy['sy_label']; }
+
+// ===== HANDLE ACTIONS =====
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'save_fee') {
+        $feeId    = (int) ($_POST['fee_id'] ?? 0);
+        $label    = trim($_POST['label'] ?? '');
+        $category = array_key_exists($_POST['category'] ?? '', $categories) ? $_POST['category'] : 'tuition';
+        $amount   = trim($_POST['amount'] ?? '');
+        $grade    = trim($_POST['grade_level'] ?? '');
+
+        if ($label === '') $errors[] = 'A fee label is required.';
+        if (!is_numeric($amount) || (float) $amount < 0) $errors[] = 'Enter a valid amount (0 or more).';
+        if ($grade !== '' && !in_array($grade, $gradeLevels, true)) $errors[] = 'Invalid grade level.';
+
+        if (empty($errors)) {
+            if ($feeId) {
+                $pdo->prepare('UPDATE fee_schedule SET fee_label = ?, fee_category = ?, fee_amount = ?, fee_grade_level = ? WHERE fee_id = ? AND fee_sy_id = ?')
+                    ->execute([$label, $category, $amount, $grade !== '' ? $grade : null, $feeId, $syId]);
+                $message = 'Fee updated.';
+            } else {
+                $pdo->prepare('INSERT INTO fee_schedule (fee_label, fee_category, fee_amount, fee_grade_level, fee_sy_id, fee_created_by) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$label, $category, $amount, $grade !== '' ? $grade : null, $syId, $loggedInUserId]);
+                $message = 'Fee added.';
+            }
+        }
+    }
+
+    if ($action === 'toggle_fee') {
+        $pdo->prepare('UPDATE fee_schedule SET fee_is_active = 1 - fee_is_active WHERE fee_id = ? AND fee_sy_id = ?')
+            ->execute([(int) ($_POST['fee_id'] ?? 0), $syId]);
+        $message = 'Fee status updated.';
+    }
+
+    if ($action === 'delete_fee') {
+        $pdo->prepare('DELETE FROM fee_schedule WHERE fee_id = ? AND fee_sy_id = ?')
+            ->execute([(int) ($_POST['fee_id'] ?? 0), $syId]);
+        $message = 'Fee deleted.';
+    }
+
+    if ($action === 'copy_from') {
+        $fromSy = (int) ($_POST['from_sy'] ?? 0);
+        if ($fromSy && $fromSy !== $syId) {
+            $stmt = $pdo->prepare(
+                'INSERT INTO fee_schedule (fee_label, fee_category, fee_amount, fee_grade_level, fee_sy_id, fee_is_active, fee_created_by)
+                 SELECT fee_label, fee_category, fee_amount, fee_grade_level, ?, fee_is_active, ? FROM fee_schedule WHERE fee_sy_id = ?'
+            );
+            $stmt->execute([$syId, $loggedInUserId, $fromSy]);
+            $message = $stmt->rowCount() . ' fee(s) copied.';
+        }
+    }
+
+    if ($action === 'upload_pricelist') {
+        $kind = $_POST['kind'] ?? '';
+        if (in_array($kind, ['uniform', 'books'], true) && isset($_FILES['pricelist']) && $_FILES['pricelist']['error'] === UPLOAD_ERR_OK) {
+            $ext = strtolower(pathinfo($_FILES['pricelist']['name'], PATHINFO_EXTENSION));
+            if ($ext !== 'pdf') {
+                $errors[] = 'Only PDF files are accepted.';
+            } else {
+                $dir = __DIR__ . '/../uploads/fee_references/';
+                if (!is_dir($dir)) mkdir($dir, 0755, true);
+                move_uploaded_file($_FILES['pricelist']['tmp_name'], $dir . $syId . '_' . $kind . '_fees.pdf');
+                $message = ucfirst($kind) . ' price list uploaded.';
+            }
+        } else {
+            $errors[] = 'Please choose a PDF to upload.';
+        }
+    }
+
+    if ($action === 'save_plan') {
+        $labels  = $_POST['pi_label'] ?? [];
+        $dues    = $_POST['pi_due'] ?? [];
+        $percent = $_POST['pi_percent'] ?? [];
+        $rows = [];
+        foreach ($labels as $i => $lab) {
+            $lab = trim($lab);
+            if ($lab === '') continue;
+            $pct = trim($percent[$i] ?? '');
+            $due = trim($dues[$i] ?? '');
+            if (!is_numeric($pct) || (float) $pct <= 0) { $errors[] = 'Each installment needs a percentage above 0.'; break; }
+            if ($due !== '' && !DateTime::createFromFormat('Y-m-d', $due)) { $errors[] = 'Invalid due date.'; break; }
+            $rows[] = ['label' => $lab, 'due' => $due !== '' ? $due : null, 'pct' => (float) $pct];
+        }
+        if (empty($errors) && empty($rows)) $errors[] = 'Add at least one installment.';
+        if (empty($errors) && abs(array_sum(array_column($rows, 'pct')) - 100) > 0.001) {
+            $errors[] = 'Installment percentages must add up to exactly 100% (currently ' . rtrim(rtrim(number_format(array_sum(array_column($rows, 'pct')), 2), '0'), '.') . '%).';
+        }
+        if (empty($errors)) {
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('DELETE FROM payment_installments WHERE pi_sy_id = ?')->execute([$syId]);
+                $ins = $pdo->prepare('INSERT INTO payment_installments (pi_sy_id, pi_order, pi_label, pi_due_date, pi_percent) VALUES (?, ?, ?, ?, ?)');
+                foreach ($rows as $i => $r) $ins->execute([$syId, $i + 1, $r['label'], $r['due'], $r['pct']]);
+                $pdo->commit();
+                $message = 'Payment plan saved.';
+            } catch (Exception $e) {
+                $pdo->rollBack();
+                $errors[] = 'Could not save the payment plan.';
+            }
+        }
+    }
+}
+
+// ===== LOAD DATA =====
+$gradeFilter = $_GET['grade'] ?? '';
+$sql = 'SELECT * FROM fee_schedule WHERE fee_sy_id = ?';
+$params = [$syId];
+if ($gradeFilter !== '' && in_array($gradeFilter, $gradeLevels, true)) {
+    $sql .= " AND (fee_grade_level IS NULL OR fee_grade_level = '' OR fee_grade_level = ?)";
+    $params[] = $gradeFilter;
+} else {
+    $gradeFilter = '';
+}
+$sql .= ' ORDER BY fee_category, fee_grade_level IS NOT NULL, fee_grade_level, fee_label';
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$fees = $stmt->fetchAll();
+
+$planStmt = $pdo->prepare('SELECT * FROM payment_installments WHERE pi_sy_id = ? ORDER BY pi_order');
+$planStmt->execute([$syId]);
+$plan = $planStmt->fetchAll();
+while (count($plan) < 6) $plan[] = ['pi_label' => '', 'pi_due_date' => '', 'pi_percent' => ''];
+
+// Per-grade tuition totals (what a parent will be assessed)
+$totals = [];
+foreach ($gradeLevels as $g) {
+    $sum = array_sum(array_column(get_tuition_fees($pdo, $syId, $g), 'fee_amount'));
+    if ($sum > 0) $totals[$g] = $sum;
+}
+
+$priceListDir = __DIR__ . '/../uploads/fee_references/';
+$priceLists = [
+    'uniform' => ['label' => 'Uniform price list'],
+    'books'   => ['label' => 'Book price list'],
+];
+foreach ($priceLists as $k => &$pl) {
+    $pl['file'] = $syId . '_' . $k . '_fees.pdf';
+    $pl['exists'] = file_exists($priceListDir . $pl['file']);
+}
+unset($pl);
+
+$inputClass = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
+
+ob_start();
+?>
+<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
+    <div>
+      <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Fee Schedule</h1>
+      <p class="text-gray-500 text-sm md:text-base">Set the fees and payment plan for a school year. Parents' Payments page and the Certificate of Registration are generated from this.</p>
+    </div>
+    <button type="button" onclick="openFee(null)" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">+ Add Fee</button>
+  </div>
+
+  <?php if ($message): ?>
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium"><?= htmlspecialchars($message) ?></div>
+  <?php endif; ?>
+  <?php if (!empty($errors)): ?>
+    <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm font-medium space-y-1">
+      <?php foreach ($errors as $err): ?><p><?= htmlspecialchars($err) ?></p><?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+
+  <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">School year</label>
+      <select name="sy" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        <?php foreach ($years as $y): ?>
+          <option value="<?= (int) $y['sy_id'] ?>" <?= (int) $y['sy_id'] === $syId ? 'selected' : '' ?>><?= htmlspecialchars($y['sy_label']) ?><?= $y['sy_is_current'] ? ' (current)' : '' ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Grade level</label>
+      <select name="grade" class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        <option value="">All grade levels</option>
+        <?php foreach ($gradeLevels as $g): ?>
+          <option value="<?= $g ?>" <?= $gradeFilter === $g ? 'selected' : '' ?>><?= $g ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Filter</button>
+    <?php if ($gradeFilter !== ''): ?><a href="fee_schedule.php?sy=<?= $syId ?>" class="text-sm text-gray-500 hover:text-gray-700 px-2 py-2">Clear</a><?php endif; ?>
+  </form>
+
+  <!-- FEES TABLE -->
+  <div class="bg-card border border-gray-200 rounded-xl overflow-hidden mb-6">
+    <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between gap-3 flex-wrap">
+      <h2 class="text-lg font-bold text-gray-900">Fees · S.Y. <?= htmlspecialchars($syLabel) ?></h2>
+      <?php if (count($years) > 1): ?>
+        <form method="POST" class="flex items-center gap-2" onsubmit="return confirm('Copy all fees from the selected year into S.Y. <?= htmlspecialchars($syLabel) ?>? Existing fees here are kept.');">
+          <input type="hidden" name="action" value="copy_from">
+          <input type="hidden" name="sy_id" value="<?= $syId ?>">
+          <select name="from_sy" class="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white">
+            <?php foreach ($years as $y): if ((int) $y['sy_id'] === $syId) continue; ?>
+              <option value="<?= (int) $y['sy_id'] ?>">Copy from <?= htmlspecialchars($y['sy_label']) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <button type="submit" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Copy</button>
+        </form>
+      <?php endif; ?>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 border-b border-gray-200">
+          <tr class="text-left text-xs font-semibold text-gray-500">
+            <th class="px-5 py-3">Fee</th>
+            <th class="px-5 py-3">Category</th>
+            <th class="px-5 py-3">Applies to</th>
+            <th class="px-5 py-3">Amount</th>
+            <th class="px-5 py-3">Status</th>
+            <th class="px-5 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <?php if (empty($fees)): ?>
+            <tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">No fees yet for this school year. Click "+ Add Fee" to start.</td></tr>
+          <?php endif; ?>
+          <?php foreach ($fees as $f): ?>
+            <tr class="<?= $f['fee_is_active'] ? '' : 'opacity-60' ?>">
+              <td class="px-5 py-3 font-medium text-gray-900"><?= htmlspecialchars($f['fee_label']) ?></td>
+              <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars(ucfirst($f['fee_category'])) ?></td>
+              <td class="px-5 py-3 text-gray-600"><?= $f['fee_grade_level'] ? htmlspecialchars($f['fee_grade_level']) : 'All grade levels' ?></td>
+              <td class="px-5 py-3 font-medium text-gray-900"><?= peso_fmt($f['fee_amount']) ?></td>
+              <td class="px-5 py-3">
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $f['fee_is_active'] ? 'bg-status-green-bg text-status-green-text' : 'bg-gray-100 text-gray-600' ?>"><?= $f['fee_is_active'] ? 'ACTIVE' : 'INACTIVE' ?></span>
+              </td>
+              <td class="px-5 py-3">
+                <div class="flex items-center justify-end gap-2">
+                  <button type="button" onclick='openFee(<?= htmlspecialchars(json_encode(['id' => (int) $f['fee_id'], 'label' => $f['fee_label'], 'category' => $f['fee_category'], 'amount' => $f['fee_amount'], 'grade' => $f['fee_grade_level']]), ENT_QUOTES) ?>)' class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Edit</button>
+                  <form method="POST" class="inline">
+                    <input type="hidden" name="action" value="toggle_fee"><input type="hidden" name="sy_id" value="<?= $syId ?>"><input type="hidden" name="fee_id" value="<?= (int) $f['fee_id'] ?>">
+                    <button type="submit" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"><?= $f['fee_is_active'] ? 'Deactivate' : 'Activate' ?></button>
+                  </form>
+                  <form method="POST" class="inline" onsubmit="return confirm('Delete this fee?');">
+                    <input type="hidden" name="action" value="delete_fee"><input type="hidden" name="sy_id" value="<?= $syId ?>"><input type="hidden" name="fee_id" value="<?= (int) $f['fee_id'] ?>">
+                    <button type="submit" class="border border-status-red-text text-status-red-text hover:bg-status-red-bg font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- OPTIONAL PRICE-LIST PDFs -->
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <p class="text-xs font-semibold text-gray-500 tracking-widest mb-1">PRICE LISTS (OPTIONAL PDF)</p>
+    <p class="text-xs text-gray-500 mb-4">Attach the uniform or book price list for S.Y. <?= htmlspecialchars($syLabel) ?>. Parents see them on their Payments page.</p>
+    <div class="grid md:grid-cols-2 gap-3">
+      <?php foreach ($priceLists as $kind => $pl): ?>
+        <div class="border border-gray-200 rounded-lg px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <p class="text-sm font-medium text-gray-900"><?= htmlspecialchars($pl['label']) ?></p>
+            <p class="text-xs text-gray-500"><?= $pl['exists'] ? 'Uploaded ' . date('M j, Y g:i A', filemtime($priceListDir . $pl['file'])) : 'Not yet uploaded' ?></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <?php if ($pl['exists']): ?>
+              <a href="../uploads/fee_references/<?= htmlspecialchars($pl['file']) ?>" target="_blank" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">View</a>
+            <?php endif; ?>
+            <form method="POST" enctype="multipart/form-data" class="inline-flex">
+              <input type="hidden" name="action" value="upload_pricelist">
+              <input type="hidden" name="sy_id" value="<?= $syId ?>">
+              <input type="hidden" name="kind" value="<?= $kind ?>">
+              <input type="file" name="pricelist" id="pl-<?= $kind ?>" accept=".pdf" class="hidden" onchange="this.form.submit()">
+              <label for="pl-<?= $kind ?>" class="cursor-pointer bg-forest hover:bg-forest-hover text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"><?= $pl['exists'] ? 'Replace' : 'Upload' ?></label>
+            </form>
+          </div>
+        </div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+
+  <div class="grid lg:grid-cols-2 gap-6">
+    <!-- TUITION TOTALS -->
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
+      <p class="text-xs font-semibold text-gray-500 tracking-widest mb-1">TUITION ASSESSMENT PER GRADE LEVEL</p>
+      <p class="text-xs text-gray-500 mb-4">Sum of active <span class="font-medium">tuition</span> fees. Books and uniform are listed for reference and are not part of the installment plan.</p>
+      <?php if (empty($totals)): ?>
+        <p class="text-sm text-gray-500">No tuition fees set yet.</p>
+      <?php else: ?>
+        <div class="divide-y divide-gray-100">
+          <?php foreach ($totals as $g => $sum): ?>
+            <div class="flex items-center justify-between py-2 text-sm">
+              <span class="text-gray-600"><?= htmlspecialchars($g) ?></span>
+              <span class="font-medium text-gray-900"><?= peso_fmt($sum) ?></span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+
+    <!-- PAYMENT PLAN -->
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
+      <p class="text-xs font-semibold text-gray-500 tracking-widest mb-1">PAYMENT PLAN</p>
+      <p class="text-xs text-gray-500 mb-4">The 1st row is the downpayment: once Treasury verifies it, the student is officially enrolled. Percentages must total 100%. Leave a due date blank for "Upon enrollment".</p>
+      <form method="POST" class="space-y-2">
+        <input type="hidden" name="action" value="save_plan">
+        <input type="hidden" name="sy_id" value="<?= $syId ?>">
+        <div class="grid grid-cols-[1fr_9.5rem_5rem] gap-2 text-xs font-medium text-gray-500">
+          <span>Label</span><span>Due date</span><span>%</span>
+        </div>
+        <?php foreach ($plan as $row): ?>
+          <div class="grid grid-cols-[1fr_9.5rem_5rem] gap-2">
+            <input type="text" name="pi_label[]" value="<?= htmlspecialchars($row['pi_label']) ?>" placeholder="e.g. 1st Installment" class="<?= $inputClass ?>">
+            <input type="date" name="pi_due[]" value="<?= htmlspecialchars($row['pi_due_date'] ?? '') ?>" class="<?= $inputClass ?>">
+            <input type="number" name="pi_percent[]" step="0.01" min="0" max="100" value="<?= htmlspecialchars((string) ($row['pi_percent'] === '' ? '' : (float) $row['pi_percent'])) ?>" class="<?= $inputClass ?>">
+          </div>
+        <?php endforeach; ?>
+        <button type="submit" class="mt-2 bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Save payment plan</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ADD / EDIT FEE MODAL -->
+<div id="feeModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-lg p-6 my-8">
+    <div class="flex items-start justify-between mb-4">
+      <h3 class="text-lg font-bold text-gray-900" id="feeTitle">Add Fee</h3>
+      <button type="button" onclick="closeFee()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+    </div>
+    <form method="POST" class="space-y-3">
+      <input type="hidden" name="action" value="save_fee">
+      <input type="hidden" name="sy_id" value="<?= $syId ?>">
+      <input type="hidden" name="fee_id" id="feeId" value="">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Fee label</label>
+        <input type="text" name="label" id="feeLabel" required placeholder="e.g. Tuition Fee" class="<?= $inputClass ?>">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Amount (₱)</label>
+          <input type="number" name="amount" id="feeAmount" required min="0" step="0.01" class="<?= $inputClass ?>">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+          <select name="category" id="feeCategory" class="<?= $inputClass ?> bg-white">
+            <?php foreach ($categories as $k => $lab): ?><option value="<?= $k ?>"><?= htmlspecialchars($lab) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Applies to</label>
+        <select name="grade_level" id="feeGrade" class="<?= $inputClass ?> bg-white">
+          <option value="">All grade levels</option>
+          <?php foreach ($gradeLevels as $g): ?><option value="<?= $g ?>"><?= $g ?></option><?php endforeach; ?>
+        </select>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeFee()" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Cancel</button>
+        <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function openFee(fee) {
+    document.getElementById('feeTitle').textContent = fee ? 'Edit Fee' : 'Add Fee';
+    document.getElementById('feeId').value = fee ? fee.id : '';
+    document.getElementById('feeLabel').value = fee ? fee.label : '';
+    document.getElementById('feeAmount').value = fee ? fee.amount : '';
+    document.getElementById('feeCategory').value = fee ? fee.category : 'tuition';
+    document.getElementById('feeGrade').value = fee && fee.grade ? fee.grade : '';
+    document.getElementById('feeModal').classList.remove('hidden');
+    document.getElementById('feeModal').classList.add('flex');
+  }
+  function closeFee() {
+    document.getElementById('feeModal').classList.add('hidden');
+    document.getElementById('feeModal').classList.remove('flex');
+  }
+</script>
+<?php
+$pageContent = ob_get_clean();
+
+render_shell([
+    'pageContent' => $pageContent,
+    'pageTitle' => 'Fee Schedule — enrollero',
+    'userName' => $loggedInUserName,
+    'userRole' => $loggedInUserRole,
+    'signOutHref' => '../logout.php',
+]);

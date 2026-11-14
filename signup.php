@@ -10,7 +10,6 @@ if (!empty($_SESSION['user_id'])) {
 
 $errors = [];
 $values = [
-    'role'      => '',
     'firstName' => '',
     'lastName'  => '',
     'email'     => '',
@@ -20,12 +19,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($values as $key => $_) {
         $values[$key] = trim($_POST[$key] ?? '');
     }
+    // Only parents/guardians may self-register, so the person submitting
+    // enrollment documents is a legal guardian. Student accounts (SHS) are
+    // created by the school, never through this form.
+    $values['role'] = 'parent';
     $password        = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirmPassword'] ?? '';
 
-    if (!in_array($values['role'], ['parent', 'student'], true)) {
-        $errors[] = 'Please select whether you are a parent or a student.';
-    }
     if ($values['firstName'] === '' || $values['lastName'] === '') {
         $errors[] = 'Please enter your first and last name.';
     }
@@ -103,8 +103,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </a>
 
       <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-6">
-        Create Account
+        Create Parent / Guardian Account
       </h1>
+      <p class="text-sm text-gray-500 -mt-4 mb-6">Accounts are for parents and legal guardians. You'll submit your child's enrollment and documents from here.</p>
 
       <?php if (!empty($errors)): ?>
         <div class="mb-5 rounded-lg bg-status-red-bg text-status-red-text text-sm px-4 py-3 space-y-1">
@@ -116,37 +117,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       <form class="space-y-5" method="POST" action="signup.php" novalidate>
 
-        <!--ROLE SELECTOR-->
-        <div class="mb-5">
-          <label class="block text-sm font-medium text-gray-700 mb-2"> 
-            I am a
-          </label>
-          <input type="hidden" name="role" id="role-input" value="<?= htmlspecialchars($values['role']) ?>">
-          <div class="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              data-role="parent"
-              class="role-btn flex items-center justify-center gap-2 py-2.5 rounded-lg border font-medium text-sm transition-colors bg-white text-gray-600 border-gray-300 hover:border-primary hover:text-primary"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round" />
-                <circle cx="12" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              Parent
-            </button>
-            <button
-              type="button"
-              data-role="student"
-              class="role-btn flex items-center justify-center gap-2 py-2.5 rounded-lg border font-medium text-sm transition-colors bg-white text-gray-600 border-gray-300 hover:border-primary hover:text-primary"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
-                <path d="M22 10 12 5 2 10l10 5 10-5Z" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="M6 12v5c0 1.5 2.5 3 6 3s6-1.5 6-3v-5" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              Student
-            </button>
-          </div>
-        </div>
 
         <!--NAME FIELDS-->
         <div class="grid grid-cols-2 gap-4">
@@ -258,30 +228,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </main>
 
 <script>
-  // Role selector
-  const roleInput = document.getElementById('role-input');
-  const roleButtons = document.querySelectorAll('.role-btn');
-
-  function paintRoleButtons() {
-    roleButtons.forEach(function (btn) {
-      const active = btn.dataset.role === roleInput.value;
-      btn.classList.toggle('bg-primary', active);
-      btn.classList.toggle('text-white', active);
-      btn.classList.toggle('border-primary', active);
-      btn.classList.toggle('bg-white', !active);
-      btn.classList.toggle('text-gray-600', !active);
-      btn.classList.toggle('border-gray-300', !active);
-    });
-  }
-
-  roleButtons.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      roleInput.value = btn.dataset.role;
-      paintRoleButtons();
-    });
-  });
-
-  paintRoleButtons(); // reflect a repopulated value after a validation error
 
   // Show/hide password toggles
   document.querySelectorAll('.toggle-password').forEach(function (toggleBtn) {

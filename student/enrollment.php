@@ -388,13 +388,13 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Enrollment — enrollero',
+    'pageTitle' => 'Enrollment — RedeemerHub',
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'activeChildName' => $activeChildName,
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'brandSecondary' => 'RedeemerHub',
     'signOutHref' => '../logout.php',
 ]);
 ?>

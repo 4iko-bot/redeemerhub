@@ -298,7 +298,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Verification — enrollero',
+    'pageTitle' => 'Payment Verification — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

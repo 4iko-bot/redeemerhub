@@ -224,7 +224,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'My Profile — enrollero',
+    'pageTitle' => 'My Profile — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : null,

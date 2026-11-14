@@ -134,7 +134,7 @@ function render_cor_page(array $d, string $backHref): void {
       <div><div class="border-t border-gray-400 pt-1.5">Registrar</div></div>
       <div><div class="border-t border-gray-400 pt-1.5">Parent / Guardian</div></div>
     </div>
-    <p class="text-[11px] text-gray-400 text-center mt-8">Computer-generated from enrollero on <?= $h(date('F j, Y')) ?>. Valid for S.Y. <?= $h($e['sy_label']) ?> once signed by the Registrar.</p>
+    <p class="text-[11px] text-gray-400 text-center mt-8">Computer-generated from RedeemerHub on <?= $h(date('F j, Y')) ?>. Valid for S.Y. <?= $h($e['sy_label']) ?> once signed by the Registrar.</p>
   </div>
 </body>
 </html>

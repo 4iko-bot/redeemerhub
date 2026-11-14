@@ -120,7 +120,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Student Records — enrollero',
+    'pageTitle' => 'Student Records — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

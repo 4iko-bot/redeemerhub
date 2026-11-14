@@ -103,7 +103,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Log — enrollero',
+    'pageTitle' => 'Payment Log — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],

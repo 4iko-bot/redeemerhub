@@ -175,7 +175,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Transactions — enrollero',
+    'pageTitle' => 'Payment Transactions — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

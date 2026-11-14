@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html>
 <html lang="en" class="h-full antialiased">
 <head>
-  <title>Create Account — enrollero</title>
+  <title>Create Account — RedeemerHub</title>
   <?php include __DIR__ . '/includes/css_assets.php'; ?>
 </head>
 <body class="min-h-full">

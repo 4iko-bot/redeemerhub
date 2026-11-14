@@ -6,7 +6,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>enrollero — Holy Redeemer School of Kalookan</title>
+  <title>RedeemerHub — Holy Redeemer School of Kalookan</title>
   <!-- Google Font: Inter (matches next/font/google Inter in your layout.tsx) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -78,7 +78,7 @@
           class="w-full h-full object-cover">
       </div>
       <span class="text-xl font-semibold text-primary">
-        enrollero
+        RedeemerHub
       </span>
     </div>
     <a href="login.php" class="bg-primary hover:bg-primary-hover text-white font-medium px-5 py-2 rounded-lg transition-colors">
@@ -276,7 +276,7 @@
             class="w-full h-full object-cover">
         </div>
         <span class="text-gray-200 font-medium">
-          Holy Redeemer School of Kalookan, Inc. • enrollero
+          Holy Redeemer School of Kalookan, Inc. • RedeemerHub
         </span>
       </div>
 

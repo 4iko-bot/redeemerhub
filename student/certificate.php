@@ -46,7 +46,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Certificate of Registration — enrollero',
+    'pageTitle' => 'Certificate of Registration — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],

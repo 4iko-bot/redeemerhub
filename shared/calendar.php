@@ -234,12 +234,12 @@ if ($selectedEvent) {
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Academic Calendar — enrollero',
+    'pageTitle' => 'Academic Calendar — RedeemerHub',
     'sectionLabel' => 'Student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'brandSecondary' => 'RedeemerHub',
     'signOutHref' => '../logout.php',
 ]);
 ?>

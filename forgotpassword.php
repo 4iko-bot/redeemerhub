@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $resetLink = 'reset-password.php?token=' . urlencode($token);
             @mail(
                 $emailValue,
-                'Reset your enrollero password',
+                'Reset your RedeemerHub password',
                 "Click the link below to reset your password:\n{$resetLink}\n\nThis link expires in 1 hour."
             );
         }
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html>
 <html lang="en" class="h-full antialiased">
 <head>
-  <title>Forgot Password — enrollero</title>
+  <title>Forgot Password — RedeemerHub</title>
   <?php include __DIR__ . '/includes/css_assets.php'; ?>
 </head>
 <body class="min-h-full">
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           Forgot Password?
         </h1>
         <p class="text-gray-500 mb-8">
-          Enter the email associated with your enrollero account and we'll send you a link to reset your password
+          Enter the email associated with your RedeemerHub account and we'll send you a link to reset your password
         </p>
 
         <?php if (!empty($errors)): ?>

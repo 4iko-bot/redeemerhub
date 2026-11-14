@@ -442,7 +442,7 @@ ob_start();
         <p class="text-sm text-gray-600 mb-2">BDO · GCash</p>
         <p class="text-xs text-gray-400">
           Payments are settled directly through these channels, then verified
-          here using your proof of payment upload — enrollero does not
+          here using your proof of payment upload — RedeemerHub does not
           process payments directly.
         </p>
       </div>
@@ -551,7 +551,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payments — enrollero',
+    'pageTitle' => 'Payments — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],

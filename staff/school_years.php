@@ -150,7 +150,7 @@ ob_start();
             · <?= (int) $current['enrollment_count'] ?> application(s), <?= (int) $current['pending_count'] ?> awaiting review
           </p>
         </div>
-        <span class="text-xs font-semibold px-3 py-1.5 rounded-full <?= $currentOpen ? 'bg-status-green-bg text-status-green-text' : 'bg-status-red-bg text-status-red-text' ?>">
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $currentOpen ? 'bg-status-green-bg text-status-green-text' : 'bg-status-red-bg text-status-red-text' ?>">
           <?= $currentOpen ? 'ENROLLMENT OPEN' : 'ENROLLMENT CLOSED' ?>
         </span>
       </div>
@@ -229,14 +229,14 @@ ob_start();
               <td class="px-5 py-3 font-medium text-gray-900"><?= htmlspecialchars($y['sy_label']) ?></td>
               <td class="px-5 py-3 text-gray-600"><?= date('M j, Y', strtotime($y['sy_start_date'])) ?> – <?= date('M j, Y', strtotime($y['sy_end_date'])) ?></td>
               <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-full <?= $open ? 'bg-status-green-bg text-status-green-text' : 'bg-gray-100 text-gray-600' ?>">
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $open ? 'bg-status-green-bg text-status-green-text' : 'bg-gray-100 text-gray-600' ?>">
                   <?= $open ? 'Open' : 'Closed' ?>
                 </span>
               </td>
               <td class="px-5 py-3 text-gray-600"><?= (int) $y['enrollment_count'] ?></td>
               <td class="px-5 py-3">
                 <?php if ($isCur): ?>
-                  <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-primary">Current</span>
+                  <span class="text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-50 text-primary">Current</span>
                 <?php else: ?>
                   <span class="text-xs text-gray-400">—</span>
                 <?php endif; ?>
@@ -305,7 +305,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'School Years — enrollero',
+    'pageTitle' => 'School Years — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

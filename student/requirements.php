@@ -274,12 +274,12 @@ ob_start();
     </div>
   </div>
 
-  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+  <div class="bg-card border border-gray-200 rounded-xl p-6">
     <h2 class="text-lg font-bold text-gray-900 mb-5">Required Documents</h2>
 
     <div class="space-y-4">
       <?php foreach ($docs as $doc): ?>
-        <div class="bg-card border border-gray-200 rounded-xl p-5 flex items-center justify-between gap-4 flex-wrap">
+        <div class="bg-card border border-gray-200 rounded-xl p-6 flex items-center justify-between gap-4 flex-wrap">
           <div class="flex items-center gap-4 min-w-0">
             <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-primary">
@@ -311,7 +311,7 @@ ob_start();
               <form method="post" action="requirements.php" class="inline-flex">
                 <input type="hidden" name="action" value="remove">
                 <input type="hidden" name="doc_type" value="<?= htmlspecialchars($doc['id']) ?>">
-                <button type="submit" class="text-status-red-text hover:bg-status-red-bg font-medium text-sm px-3 py-2 rounded-lg transition-colors">Remove</button>
+                <button type="submit" class="text-status-red-text hover:bg-status-red-bg font-medium text-sm px-4 py-2 rounded-lg transition-colors">Remove</button>
               </form>
             <?php elseif ($registrationComplete): ?>
               <form method="post" action="requirements.php" enctype="multipart/form-data" class="inline-flex">
@@ -340,13 +340,13 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Requirements — enrollero',
+    'pageTitle' => 'Requirements — RedeemerHub',
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'activeChildName' => $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : null,
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'brandSecondary' => 'RedeemerHub',
     'signOutHref' => '../logout.php',
 ]);
 ?>

@@ -171,7 +171,7 @@ ob_start();
     </div>
 
     <!--UPLOADED DOCUMENTS (for this child's current-year enrollment)-->
-    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <h2 class="text-lg font-bold text-gray-900 mb-5">Uploaded Documents</h2>
       <?php if (empty($documents)): ?>
         <p class="text-sm text-gray-500">
@@ -224,7 +224,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'My Profile — enrollero',
+    'pageTitle' => 'My Profile — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? ($student['student_first_name'] . ' ' . $student['student_last_name']) : null,

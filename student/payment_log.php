@@ -53,7 +53,7 @@ ob_start();
     <?php if (empty($payments)): ?>
       <div class="p-10 text-center text-sm text-gray-500">No payments submitted yet for this school year.</div>
     <?php else: ?>
-      <table class="w-full text-sm">
+      <div class="overflow-x-auto"><table class="w-full text-sm">
         <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
           <tr>
             <th class="text-left px-5 py-3 font-semibold">Fee Type</th>
@@ -88,7 +88,7 @@ ob_start();
             </tr>
           <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
     <?php endif; ?>
   </div>
 </div>
@@ -97,7 +97,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Log — enrollero',
+    'pageTitle' => 'Payment Log — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,

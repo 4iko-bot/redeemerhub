@@ -51,7 +51,8 @@ function build_installments(PDO $pdo, int $syId, float $total): array {
     return $plan;
 }
 
-// Marks an enrollment as officially enrolled. Called when Treasury verifies the first installment.
+// Marks an enrollment as officially enrolled. Called when Treasury verifies (or records) the first installment.
+// Admissions already approved the application before payment, so the verified payment completes enrollment.
 function mark_enrolled(PDO $pdo, int $enrollmentId): void {
     $pdo->prepare("UPDATE enrollments SET enrollment_standing = 'enrolled' WHERE enrollment_id = ? AND enrollment_standing = 'pending'")
         ->execute([$enrollmentId]);

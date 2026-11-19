@@ -69,7 +69,7 @@ ob_start();
       <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Payment Transactions</h1>
       <p class="text-gray-500 text-sm md:text-base">Record and log payment transactions here.</p>
     </div>
-    <a href="payment_add.php" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2.5 rounded-lg transition-colors shrink-0">
+    <a href="payment_add.php" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">
       + Add Payment
     </a>
   </div>
@@ -81,15 +81,15 @@ ob_start();
   <?php endif; ?>
 
   <div class="grid sm:grid-cols-3 gap-4 mb-6">
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">COLLECTED TODAY</p>
       <p class="text-2xl font-bold text-status-green-text"><?= peso($stats['collected_today']) ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">MONTHLY COLLECTION</p>
       <p class="text-2xl font-bold text-gray-900"><?= peso($stats['monthly_collection']) ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">PENDING VERIFICATION</p>
       <p class="text-2xl font-bold text-status-amber-text"><?= (int) $stats['pending_count'] ?></p>
     </div>
@@ -129,7 +129,7 @@ ob_start();
     </div>
   <?php else: ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-      <table class="w-full text-sm">
+      <div class="overflow-x-auto"><table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr class="text-left text-xs font-semibold text-gray-500">
             <th class="px-5 py-3">Student</th>
@@ -167,7 +167,7 @@ ob_start();
             </tr>
           <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
     </div>
   <?php endif; ?>
 </div>
@@ -175,7 +175,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Transactions — enrollero',
+    'pageTitle' => 'Payment Transactions — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

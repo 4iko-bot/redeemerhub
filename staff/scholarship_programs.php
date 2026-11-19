@@ -285,8 +285,8 @@ ob_start();
 </div>
 
 <!--EDIT MODAL (details only — requirements are managed per-card above)-->
-<div id="editModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-  <div class="bg-white rounded-xl w-full max-w-md p-6">
+<div id="editModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <div class="flex items-start justify-between mb-4">
       <h3 class="text-lg font-bold text-gray-900">Edit Scholarship Details</h3>
       <button type="button" onclick="closeModal('editModal')" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -379,7 +379,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Scholarship Programs — enrollero',
+    'pageTitle' => 'Scholarship Programs — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

@@ -188,7 +188,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Scholarships — enrollero',
+    'pageTitle' => 'Scholarships — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,

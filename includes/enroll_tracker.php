@@ -5,7 +5,7 @@ const ENROLLMENT_REQUIRED_DOC_TYPES = ['birth-cert', 'report-card', 'good-moral'
 
 function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
     $stmt = $pdo->prepare(
-        'SELECT enrollment_id, enrollment_status FROM enrollments
+        'SELECT enrollment_id, enrollment_status, enrollment_interview_status FROM enrollments
          WHERE enrollment_student_id = ? AND enrollment_sy_id = ? LIMIT 1'
     );
     $stmt->execute([$studentId, $syId]);
@@ -40,6 +40,11 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
     }
 
     if ($enrollment['enrollment_status'] === 'approved') {
+        // Senior High: the career interview is part of Assessment, so payment stays locked until it is done.
+        if (($enrollment['enrollment_interview_status'] ?? 'not_required') !== 'not_required'
+            && $enrollment['enrollment_interview_status'] !== 'completed') {
+            return 2;
+        }
         // Admissions approved — now it depends on payment verification.
         $payStmt = $pdo->prepare(
             "SELECT paym_status FROM payments

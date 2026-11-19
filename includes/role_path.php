@@ -14,6 +14,8 @@ function role_home_path(string $role): string {
             return 'staff/user_management.php';
         case 'principal':
             return 'staff/scholarships.php';
+        case 'guidance':
+            return 'staff/interviews.php';
         case 'faculty':
             return 'shared/announcements.php';
         default:

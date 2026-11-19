@@ -120,7 +120,7 @@ ob_start();
   <?php endif; ?>
 
   <!--STUDENT INFORMATION-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
     <h2 class="text-lg font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_lrn']) ?></span></div>
@@ -128,8 +128,10 @@ ob_start();
       <div><span class="text-gray-500">Birth Date:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(date('M j, Y', strtotime($app['student_birth_date']))) ?></span></div>
       <div><span class="text-gray-500">Sex:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(ucfirst($app['student_sex'])) ?></span></div>
       <div><span class="text-gray-500">Grade Level:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_grade_level']) ?></span></div>
-      <?php if ($app['enrollment_strand']): ?>
-        <div><span class="text-gray-500">Strand:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_strand']) ?></span></div>
+      <?php if (($app['enrollment_interview_status'] ?? 'not_required') !== 'not_required'): ?>
+        <div><span class="text-gray-500">Intended Course:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_intended_course'] ?? '—') ?></span></div>
+        <div><span class="text-gray-500">Cluster:</span> <span class="font-medium text-gray-900"><?= $app['enrollment_strand'] ? htmlspecialchars($app['enrollment_strand']) : 'Not assigned yet' ?></span></div>
+        <div><span class="text-gray-500">Career Interview:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars(['pending' => 'Waiting for schedule', 'scheduled' => 'Scheduled', 'completed' => 'Completed'][$app['enrollment_interview_status']] ?? '') ?></span> <a href="interviews.php" class="text-primary hover:underline text-xs ml-1">Open interviews</a></div>
       <?php endif; ?>
       <div class="md:col-span-2"><span class="text-gray-500">Address:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_address']) ?></span></div>
       <div class="md:col-span-2"><span class="text-gray-500">Last School Attended:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['enrollment_last_school_attended']) ?></span></div>
@@ -138,7 +140,7 @@ ob_start();
   </div>
 
   <!--SUBMITTED DOCUMENTS-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
     <h2 class="text-lg font-bold text-gray-900 mb-5">Submitted Documents</h2>
     <?php if (empty($documents)): ?>
       <p class="text-sm text-gray-500">No documents uploaded yet.</p>
@@ -162,7 +164,7 @@ ob_start();
 
   <!--PAYMENT HISTORY + TREASURY NOTES-->
   <?php if (!empty($paymentHistory)): ?>
-    <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+    <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
       <h2 class="text-lg font-bold text-gray-900 mb-5">Payments &amp; Treasury Notes</h2>
       <div class="space-y-3">
         <?php foreach ($paymentHistory as $pay): ?>
@@ -185,7 +187,7 @@ ob_start();
 
   <!--APPROVE/REJECT ACTIONS-->
   <?php if ($app['enrollment_status'] === 'submitted'): ?>
-    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <label class="flex items-start gap-3 mb-5 cursor-pointer">
         <input type="checkbox" id="confirm-review" class="mt-1 w-4 h-4 rounded accent-primary">
         <span class="text-sm text-gray-700">
@@ -212,7 +214,7 @@ ob_start();
         </div>
         <div class="flex gap-3">
           <button type="submit" name="action" value="approve" id="approveBtn" disabled
-            class="bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium px-6 py-2.5 rounded-lg transition-colors">
+            class="bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">
             Approve Application
           </button>
           <button type="submit" name="action" value="reject" id="rejectBtn" disabled
@@ -264,7 +266,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Application Detail — enrollero',
+    'pageTitle' => 'Application Detail — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

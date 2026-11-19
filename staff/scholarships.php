@@ -82,19 +82,19 @@ ob_start();
 
   <!--STATS-->
   <div class="grid sm:grid-cols-4 gap-4 mb-6">
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL APPLICATIONS</p>
       <p class="text-2xl font-bold text-gray-900"><?= (int) $stats['total'] ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">PENDING</p>
       <p class="text-2xl font-bold text-status-amber-text"><?= (int) $stats['pending'] ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">APPROVED</p>
       <p class="text-2xl font-bold text-status-green-text"><?= (int) $stats['approved'] ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">REJECTED</p>
       <p class="text-2xl font-bold text-status-red-text"><?= (int) $stats['rejected'] ?></p>
     </div>
@@ -137,7 +137,7 @@ ob_start();
     </div>
   <?php else: ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-      <table class="w-full text-sm">
+      <div class="overflow-x-auto"><table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr class="text-left text-xs font-semibold text-gray-500">
             <th class="px-5 py-3">Student</th>
@@ -169,7 +169,7 @@ ob_start();
             </tr>
           <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
     </div>
   <?php endif; ?>
 </div>

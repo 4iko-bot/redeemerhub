@@ -41,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['paym_id'], $_POST['ac
                     $paymId,
                 ]);
 
+
                 // Verifying the first installment makes the student officially enrolled.
                 if ($action === 'verify' && $stmt->rowCount() > 0) {
                     $pStmt = $pdo->prepare('SELECT paym_enrollment_id, paym_fee_type FROM payments WHERE paym_id = ?');
@@ -114,19 +115,19 @@ ob_start();
   <?php endif; ?>
 
   <div class="grid sm:grid-cols-4 gap-4 mb-6">
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">TOTAL SUBMISSIONS</p>
       <p class="text-2xl font-bold text-gray-900"><?= (int) $stats['total'] ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">PENDING</p>
       <p class="text-2xl font-bold text-status-amber-text"><?= (int) $stats['pending'] ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">VERIFIED</p>
       <p class="text-2xl font-bold text-status-green-text"><?= (int) $stats['verified'] ?></p>
     </div>
-    <div class="bg-card border border-gray-200 rounded-xl p-5">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <p class="text-xs font-semibold text-gray-500 mb-1">REJECTED</p>
       <p class="text-2xl font-bold text-status-red-text"><?= (int) $stats['rejected'] ?></p>
     </div>
@@ -158,7 +159,7 @@ ob_start();
     </div>
   <?php else: ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-      <table class="w-full text-sm">
+      <div class="overflow-x-auto"><table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr class="text-left text-xs font-semibold text-gray-500">
             <th class="px-5 py-3">Student</th>
@@ -213,7 +214,7 @@ ob_start();
             </tr>
           <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
     </div>
   <?php endif; ?>
 </div>
@@ -298,7 +299,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payment Verification — enrollero',
+    'pageTitle' => 'Payment Verification — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

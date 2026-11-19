@@ -16,8 +16,7 @@ $steps = [
 ];
 require_once __DIR__ . '/../includes/curriculum.php';
 $gradeLevels = get_grade_level_names();
-$shsGrades = get_strand_grade_names();   // grades that need a strand
-$strandOptions = get_strand_names();
+$shsGrades = get_strand_grade_names();   // Grade 11/12: cluster is assigned after the career interview
 $inputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $disabledInputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $selectClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary appearance-none pr-10';
@@ -115,7 +114,7 @@ $formData = [
   'religion'              => $student['student_religion'] ?? '',
   'address'               => $student['student_address'] ?? '',
   'gradeLevel'            => $enrollment['enrollment_grade_level'] ?? '',
-  'strand'                => $enrollment['enrollment_strand'] ?? '',
+  'intendedCourse'        => $enrollment['enrollment_intended_course'] ?? '',
   'lastSchool'            => $enrollment['enrollment_last_school_attended'] ?? '',
   'schoolAddress'         => $enrollment['enrollment_school_address'] ?? '',
   'generalAverage'        => $enrollment['enrollment_general_average'] ?? '',
@@ -151,7 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$enrollmentOpen && (!$enrollment || $enrollment['enrollment_status'] === 'draft')) {
             $errors[] = enrollment_closed_message($currentSy) . ' New applications are not being accepted.';
         }
-        if (!in_array($formData['gradeLevel'], $shsGrades, true)) $formData['strand'] = '';
+        $isShsSave = in_array($formData['gradeLevel'], $shsGrades, true);
+        if (!$isShsSave) $formData['intendedCourse'] = '';
         if ($formData['lrn'] === '') $errors[] = 'LRN is required.';
         if ($formData['lastName'] === '') $errors[] = 'Last Name is required.';
         if ($formData['firstName'] === '') $errors[] = 'First Name is required.';
@@ -160,11 +160,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($formData['religion'] === '') $errors[] = 'Religion is required.';
         if ($formData['address'] === '') $errors[] = 'Address is required.';
         if ($formData['gradeLevel'] === '') $errors[] = 'Incoming Grade Level is required.';
-        if (in_array($formData['gradeLevel'], $shsGrades, true) && $formData['strand'] === '') {
-            $errors[] = 'Strand is required for Grade 11/12.';
+        if ($isShsSave && $formData['intendedCourse'] === '') {
+            $errors[] = 'Intended college course or career is required for Grade 11/12.';
         }
+        if (mb_strlen($formData['intendedCourse']) > 150) $errors[] = 'Intended course is too long (150 characters max).';
         if ($formData['gradeLevel'] !== '' && !in_array($formData['gradeLevel'], $gradeLevels, true)) $errors[] = 'Please pick a valid grade level.';
-        if ($formData['strand'] !== '' && !in_array($formData['strand'], get_strand_names(false), true)) $errors[] = 'Please pick a valid strand.';
         if ($formData['lastSchool'] === '') $errors[] = 'Last School Attended is required.';
         if ($formData['schoolAddress'] === '') $errors[] = 'Address of School is required.';
         if ($formData['generalAverage'] === '') $errors[] = 'General Average is required.';
@@ -210,24 +210,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                 }
 
+                // Grade 11/12: the cluster is NOT picked here. It is assigned by the school after the career interview.
+                // Other grades: no cluster, no interview.
+                $keepStrand = $isShsSave ? ($enrollment['enrollment_strand'] ?? null) : null;
+                $oldIv = $enrollment['enrollment_interview_status'] ?? 'not_required';
+                $newIv = $isShsSave ? ($oldIv === 'not_required' ? 'pending' : $oldIv) : 'not_required';
+                $newWin = $newIv === 'scheduled' || $newIv === 'completed' ? ($enrollment['enrollment_interview_window_id'] ?? null) : null;
+                $intended = $formData['intendedCourse'] !== '' ? $formData['intendedCourse'] : null;
+
                 if ($enrollment) {
                     $updE = $pdo->prepare(
-                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = "submitted", enrollment_review_reason = NULL, enrollment_review_note = NULL WHERE enrollment_id = ?'
+                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_intended_course = ?, enrollment_interview_status = ?, enrollment_interview_window_id = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = "submitted", enrollment_review_reason = NULL, enrollment_review_note = NULL WHERE enrollment_id = ?'
                     );
                     $updE->execute([
-                        $formData['gradeLevel'], $formData['strand'] !== '' ? $formData['strand'] : null,
+                        $formData['gradeLevel'], $keepStrand, $intended, $newIv, $newWin,
                         $formData['lastSchool'], $formData['schoolAddress'], $formData['generalAverage'],
                         $formData['reasonsForLeaving'] !== '' ? $formData['reasonsForLeaving'] : null,
                         $enrollment['enrollment_id'],
                     ]);
                 } else {
                     $insE = $pdo->prepare(
-                        'INSERT INTO enrollments (enrollment_student_id, enrollment_sy_id, enrollment_grade_level, enrollment_strand, enrollment_last_school_attended, enrollment_school_address, enrollment_general_average, enrollment_reasons_for_leaving, enrollment_status, enrollment_submitted_by)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, "submitted", ?)'
+                        'INSERT INTO enrollments (enrollment_student_id, enrollment_sy_id, enrollment_grade_level, enrollment_intended_course, enrollment_interview_status, enrollment_last_school_attended, enrollment_school_address, enrollment_general_average, enrollment_reasons_for_leaving, enrollment_status, enrollment_submitted_by)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "submitted", ?)'
                     );
                     $insE->execute([
-                        $studentId, $currentSy['sy_id'], $formData['gradeLevel'],
-                        $formData['strand'] !== '' ? $formData['strand'] : null,
+                        $studentId, $currentSy['sy_id'], $formData['gradeLevel'], $intended, $newIv,
                         $formData['lastSchool'], $formData['schoolAddress'], $formData['generalAverage'],
                         $formData['reasonsForLeaving'] !== '' ? $formData['reasonsForLeaving'] : null,
                         $loggedInUserId,
@@ -292,7 +299,7 @@ ob_start();
   <?php elseif ($newChildMode): ?>
     <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?php if (!empty(get_linked_students($pdo, $loggedInUserId))): ?>
-        You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to your children</a>
+        You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to children enrollment management</a>
       <?php else: ?>
         Welcome! Fill out your child's registration form below to start the enrollment.
       <?php endif; ?>
@@ -329,7 +336,7 @@ ob_start();
   </div>
 
   <form class="space-y-6" method="post">
-    <div class="bg-card border border-gray-200 rounded-xl p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <h2 class="<?= $sectionHeaderClass ?>">Student Information</h2>
       <div class="grid md:grid-cols-2 gap-x-8 gap-y-6">
         <div><label class="<?= $labelClass ?>">Student Number:</label><input type="text" placeholder="Assigned upon approval" disabled class="<?= $disabledInputClass ?>" value="<?= htmlspecialchars($student['student_number'] ?? '') ?>"></div>
@@ -344,11 +351,15 @@ ob_start();
         <div><label class="<?= $labelClass ?>">Religion:<span class="text-red-500">*</span></label><input type="text" name="religion" value="<?= htmlspecialchars($formData['religion']) ?>" required class="<?= $inputClass ?>"></div>
         <div class="md:col-span-2"><label class="<?= $labelClass ?>">Address:<span class="text-red-500">*</span></label><input type="text" name="address" value="<?= htmlspecialchars($formData['address']) ?>" required class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Incoming Grade Level:<span class="text-red-500">*</span></label><select required id="gradeLevel" name="gradeLevel" class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;"><option value="">Select</option><?php foreach ($gradeLevels as $grade): ?><option value="<?= htmlspecialchars($grade) ?>" <?= $formData['gradeLevel'] === $grade ? 'selected' : '' ?>><?= htmlspecialchars($grade) ?></option><?php endforeach; ?></select></div>
-        <div id="strandWrap" class="<?= $isSeniorHigh ? '' : 'hidden' ?>"><label class="<?= $labelClass ?>">Strand:<span class="text-red-500">*</span></label><select id="strand" name="strand" <?= $isSeniorHigh ? 'required' : 'disabled' ?> class="<?= $selectClass ?>" style="background-image:url('data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 1rem center;background-size:16px;"><option value="">Select</option><?php foreach ($strandOptions as $so): ?><option <?= $formData['strand'] === $so ? 'selected' : '' ?>><?= htmlspecialchars($so) ?></option><?php endforeach; ?></select></div>
+        <div id="courseWrap" class="md:col-span-2 <?= $isSeniorHigh ? '' : 'hidden' ?>">
+          <label class="<?= $labelClass ?>">Intended College Course / Career:<span class="text-red-500">*</span></label>
+          <input type="text" id="intendedCourse" name="intendedCourse" maxlength="150" <?= $isSeniorHigh ? 'required' : 'disabled' ?> value="<?= htmlspecialchars($formData['intendedCourse']) ?>" placeholder="e.g. BS Nursing, BS Accountancy, Education, Culinary" class="<?= $inputClass ?>">
+          <p class="text-xs text-gray-500 mt-1.5">You don't pick a strand here. After your application is submitted, the school will schedule a short career interview and assign the best cluster based on this answer.</p>
+        </div>
       </div>
     </div>
 
-    <div class="bg-card border border-gray-200 rounded-xl p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <h2 class="<?= $sectionHeaderClass ?>">Educational Background</h2>
       <div class="grid md:grid-cols-2 gap-x-8 gap-y-6">
         <div class="md:col-span-2"><label class="<?= $labelClass ?>">Last School Attended:<span class="text-red-500">*</span></label><input type="text" name="lastSchool" value="<?= htmlspecialchars($formData['lastSchool']) ?>" required class="<?= $inputClass ?>"></div>
@@ -358,7 +369,7 @@ ob_start();
       </div>
     </div>
 
-    <div class="bg-card border border-gray-200 rounded-xl p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <h2 class="<?= $sectionHeaderClass ?> !mb-2">Family Background</h2>
       <p class="text-sm text-gray-500 mb-6">Provide at least one parent or guardian <span class="text-red-500">*</span></p>
       <p id="guardianError" class="hidden bg-status-red-bg text-status-red-text rounded-lg px-4 py-2.5 mb-6 text-sm">Please fill in at least one of: Father's Name, Mother's Name, or Guardian's Name.</p>
@@ -390,7 +401,7 @@ ob_start();
     </div>
 
     <div class="flex flex-wrap gap-3 pb-4">
-      <button type="submit" name="save_record" value="1" class="bg-forest hover:bg-forest-hover text-white font-medium px-6 py-2.5 rounded-lg transition-colors">Save Record</button>
+      <button type="submit" name="save_record" value="1" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Save Record</button>
       <a href="requirements.php" class="border border-primary text-primary hover:bg-blue-50 font-medium px-6 py-2.5 rounded-lg transition-colors inline-block">Upload Requirements</a>
     </div>
   </form>
@@ -411,16 +422,16 @@ ob_start();
     birth.addEventListener('input', updateAge);
     birth.addEventListener('change', updateAge);
 
-    // Strand only applies to Grade 11/12; toggled in place, no page reload.
+    // The intended course only applies to Grade 11/12; toggled in place, no page reload.
     var grade = document.getElementById('gradeLevel');
-    var wrap = document.getElementById('strandWrap');
-    var strand = document.getElementById('strand');
+    var wrap = document.getElementById('courseWrap');
+    var course = document.getElementById('intendedCourse');
     function toggleStrand() {
       var shs = <?= json_encode($shsGrades) ?>.indexOf(grade.value) !== -1;
       wrap.classList.toggle('hidden', !shs);
-      strand.disabled = !shs;
-      strand.required = shs;
-      if (!shs) strand.value = '';
+      course.disabled = !shs;
+      course.required = shs;
+      if (!shs) course.value = '';
     }
     grade.addEventListener('change', toggleStrand);
 
@@ -446,13 +457,13 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Enrollment — enrollero',
+    'pageTitle' => 'Enrollment — RedeemerHub',
     'sectionLabel' => 'student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'activeChildName' => $activeChildName,
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'brandSecondary' => 'RedeemerHub',
     'signOutHref' => '../logout.php',
 ]);
 ?>

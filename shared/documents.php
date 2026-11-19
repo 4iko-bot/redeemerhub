@@ -34,7 +34,7 @@ ob_start();
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <?= ui_header('Student Resources', 'Access the handbook and guides for the current academic year.') ?>
-  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+  <div class="bg-card border border-gray-200 rounded-xl p-6">
     <div class="flex items-start justify-end gap-4 flex-wrap mb-6">
 
       <!-- Search -->
@@ -93,11 +93,11 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Student Resources — enrollero',
+    'pageTitle' => 'Student Resources — RedeemerHub',
     'sectionLabel' => 'Student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'brandSecondary' => 'RedeemerHub',
     'signOutHref' => '../logout.php',
 ]);

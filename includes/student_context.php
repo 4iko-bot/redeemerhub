@@ -97,4 +97,27 @@ function require_active_student(PDO $pdo, int $userId, string $userRole): int {
     header('Location: ' . no_active_student_url($pdo, $userId));
     exit;
 }
+
+// Soft version of require_active_student(): pages like Payments / Payment Log / Scholarship
+// stay viewable BEFORE the registration form is done (the page shows a "finish registration
+// first" notice). Only sends the parent to the child picker when they have several children
+// and none is selected. Returns [studentId|null, studentRow|null].
+function load_active_student_soft(PDO $pdo, int $userId): array {
+    $studentId = resolve_active_student($pdo, $userId);
+    if ($studentId === null && !empty(get_linked_students($pdo, $userId))) {
+        header('Location: select_student.php');
+        exit;
+    }
+    $student = null;
+    if ($studentId !== null) {
+        $stmt = $pdo->prepare('SELECT * FROM students WHERE student_id = ?');
+        $stmt->execute([$studentId]);
+        $student = $stmt->fetch() ?: null;
+        if (!$student) {
+            clear_active_student();
+            $studentId = null;
+        }
+    }
+    return [$studentId, $student];
+}
 ?>

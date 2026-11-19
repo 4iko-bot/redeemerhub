@@ -125,7 +125,7 @@ $appStatusStyles = [
 $enrollStatusStyles = [
     'pending' => 'bg-gray-100 text-gray-600',
     'enrolled' => 'bg-status-green-bg text-status-green-text',
-    'transferred' => 'bg-blue-50 text-primary',
+    'transferred' => 'bg-status-blue-bg text-status-blue-text',
     'dropped_out' => 'bg-status-red-bg text-status-red-text',
     'graduated' => 'bg-status-amber-bg text-status-amber-text',
 ];
@@ -136,10 +136,10 @@ ob_start();
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900 mb-2">
+        <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">
           <?= htmlspecialchars($student['enrec_first_name'] . ' ' . $student['enrec_last_name']) ?>
         </h1>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2 mt-2">
           <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $appStatusStyles[$student['enrec_status']] ?? 'bg-gray-100 text-gray-600' ?>">
             APPLICATION: <?= htmlspecialchars(strtoupper($student['enrec_status'])) ?>
           </span>
@@ -155,14 +155,14 @@ ob_start();
   </div>
 
   <?php if (isset($_GET['saved']) || $message): ?>
-    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm font-medium">
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?= $message ?: 'Saved successfully.' ?>
     </div>
   <?php endif; ?>
 
   <!--ENROLLMENT STATUS MANAGEMENT-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-4">Enrollment Status</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Enrollment Status</h2>
     <?php if ($student['enrec_status'] !== 'approved'): ?>
       <p class="text-sm text-gray-500">
         This application hasn't been approved by Admissions yet — enrollment status can be set once it is.
@@ -179,7 +179,7 @@ ob_start();
             <option value="graduated" <?= $student['enrec_enrollment_status'] === 'graduated' ? 'selected' : '' ?>>Graduated</option>
           </select>
         </div>
-        <button type="submit" onclick="return confirm('Update this student\'s enrollment status?')" class="bg-primary hover:bg-primary-hover text-white font-medium px-5 py-2 rounded-lg transition-colors">
+        <button type="submit" onclick="return confirm('Update this student\'s enrollment status?')" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">
           Update Status
         </button>
       </form>
@@ -188,16 +188,16 @@ ob_start();
 
   <!--STUDENT NUMBER-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-3">Student Number</h2>
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Student Number</h2>
     <form method="POST" class="flex gap-3">
       <input type="text" name="student_number" value="<?= htmlspecialchars($student['enrec_student_number'] ?? '') ?>" placeholder="e.g. HRSK-20901" class="flex-1 max-w-xs border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
-      <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium px-5 py-2.5 rounded-lg transition-colors">Save</button>
+      <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Save</button>
     </form>
   </div>
 
   <!--STUDENT INFORMATION-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Student Information</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($student['enrec_lrn']) ?></span></div>
       <div><span class="text-gray-500">Email:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($student['user_email']) ?></span></div>
@@ -214,8 +214,8 @@ ob_start();
   </div>
 
   <!--EDUCATIONAL BACKGROUND-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Educational Background</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Educational Background</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div class="md:col-span-2"><span class="text-gray-500">Last School Attended:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($student['enrec_last_school_attended']) ?></span></div>
       <div class="md:col-span-2"><span class="text-gray-500">Address of School:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($student['enrec_school_address']) ?></span></div>
@@ -227,8 +227,8 @@ ob_start();
   </div>
 
   <!--FAMILY BACKGROUND-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Family Background</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Family Background</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div><span class="text-gray-500">Father's Name:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($student['enrec_father_name'] ?: '—') ?></span></div>
       <div><span class="text-gray-500">Father's Occupation:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($student['enrec_father_occupation'] ?: '—') ?></span></div>
@@ -240,8 +240,8 @@ ob_start();
   </div>
 
   <!--SUBMITTED DOCUMENTS-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Submitted Documents</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Submitted Documents</h2>
     <?php if (empty($documents)): ?>
       <p class="text-sm text-gray-500">No documents uploaded.</p>
     <?php else: ?>
@@ -261,8 +261,8 @@ ob_start();
   </div>
 
   <!--PAYMENT REFERENCE-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8">
-    <h2 class="text-xl font-bold text-gray-900 mb-5">Latest Tuition Payment</h2>
+  <div class="bg-card border border-gray-200 rounded-xl p-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-5">Latest Tuition Payment</h2>
     <?php if (!$latestPayment): ?>
       <p class="text-sm text-gray-500">No tuition payment submitted yet.</p>
     <?php else: ?>

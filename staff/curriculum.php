@@ -205,7 +205,7 @@ ob_start();
             </select>
           </div>
         <?php endif; ?>
-        <noscript><button type="submit" class="bg-primary text-white text-sm px-4 py-2 rounded-lg">Go</button></noscript>
+        <noscript><button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Go</button></noscript>
       </form>
 
       <form method="POST">
@@ -290,7 +290,7 @@ ob_start();
 
 <!-- Rename modal -->
 <div id="renameModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center z-50 p-4">
-  <form method="POST" class="bg-white rounded-xl p-6 w-full max-w-sm">
+  <form method="POST" class="bg-white rounded-xl w-full max-w-sm p-6 my-8">
     <h3 class="text-lg font-bold text-gray-900 mb-4">Rename subject</h3>
     <input type="hidden" name="action" value="rename_subject">
     <input type="hidden" name="subject_id" id="renameId">
@@ -321,7 +321,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Curriculum — enrollero',
+    'pageTitle' => 'Curriculum — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

@@ -3,7 +3,7 @@ require_once __DIR__ . '/../includes/any_auth_check.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 
-$staffRoles = ['admissions', 'treasury', 'registrar', 'faculty', 'principal', 'ict_head'];
+$staffRoles = ['admissions', 'treasury', 'registrar', 'faculty', 'principal', 'ict_head', 'guidance'];
 $isStaff = in_array($loggedInUserRole, $staffRoles, true);
 
 $categories = ['Enrollment', 'Scholarship', 'Finance', 'General'];
@@ -85,7 +85,7 @@ ob_start();
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <?= ui_header('Announcements', 'Stay updated with school news and important notices',
-      $isStaff ? '<button type="button" onclick="openAnnounceModal()" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2.5 rounded-lg transition-colors shrink-0">+ New Announcement</button>' : '') ?>
+      $isStaff ? '<button type="button" onclick="openAnnounceModal()" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">+ New Announcement</button>' : '') ?>
 
   <?php if ($message): ?>
     <?= ui_alert('success', htmlspecialchars($message)) ?>
@@ -178,8 +178,8 @@ ob_start();
 
 <?php if ($isStaff): ?>
 <!--CREATE/EDIT MODAL — STAFF ONLY-->
-<div id="announceModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-  <div class="bg-white rounded-xl w-full max-w-lg p-6">
+<div id="announceModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-lg p-6 my-8">
     <div class="flex items-start justify-between mb-4">
       <h3 class="text-lg font-bold text-gray-900" id="announceModalTitle">New Announcement</h3>
       <button type="button" onclick="closeAnnounceModal()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -267,7 +267,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Announcements — enrollero',
+    'pageTitle' => 'Announcements — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

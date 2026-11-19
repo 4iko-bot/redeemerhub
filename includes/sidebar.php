@@ -4,7 +4,7 @@ require_once __DIR__ . '/ui.php';
 
 function render_shell(array $options): void {
     $pageContent = $options['pageContent'] ?? '';
-    $pageTitle   = $options['pageTitle'] ?? 'enrollero';
+    $pageTitle   = $options['pageTitle'] ?? 'RedeemerHub';
     $userName    = $options['userName'] ?? 'User';
     $userRole    = $options['userRole'] ?? 'student';
     $signOutHref = $options['signOutHref'] ?? '../logout.php';
@@ -17,6 +17,25 @@ function render_shell(array $options): void {
     // Which folder + file is the CURRENT page? (e.g. "student" / "enrollment.php")
     $currentDir  = basename(dirname($_SERVER['SCRIPT_NAME']));
     $currentFile = basename($_SERVER['SCRIPT_NAME']);
+    // Detail pages that aren't in the sidebar: highlight their parent link and add a last breadcrumb,
+    // so every page shows where you are. [parent file, breadcrumb label]
+    $detailPages = [
+        'staff' => [
+            'admissions_view.php'      => ['admissions.php', 'Application'],
+            'scholarship_view.php'     => ['scholarships.php', 'Application'],
+            'student_record_view.php'  => [(($_GET['from'] ?? '') === 'enrolled') ? 'enrolled_students.php' : 'student_records.php', 'Student Record'],
+            'section_students.php'     => ['sections.php', 'Section Students'],
+            'payment_add.php'          => ['payment_transactions.php', 'Record Payment'],
+        ],
+        'student' => [
+            'select_student.php'       => [null, 'Your Children'],
+        ],
+    ];
+    $detailLabel = null;
+    if (isset($detailPages[$currentDir][$currentFile])) {
+        [$detailParent, $detailLabel] = $detailPages[$currentDir][$currentFile];
+        if ($detailParent !== null) $currentFile = $detailParent;
+    }
 
     // Navigation items for the sidebar. Each item has a section, label, href, and optional roles.
     // 'roles' => ['admissions'] etc. = visible only to that role. If omitted = shared/accessible to all
@@ -26,6 +45,7 @@ function render_shell(array $options): void {
             'links' => [
                 ['folder' => 'student', 'file' => 'enrollment.php', 'label' => 'Enrollment', 'roles' => ['student', 'parent'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'student', 'file' => 'requirements.php', 'label' => 'Requirements', 'roles' => ['student', 'parent'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><rect x="9" y="3" width="6" height="4" rx="1" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'student', 'file' => 'assessment.php', 'label' => 'Assessment', 'roles' => ['student', 'parent'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 11l3 3L22 4" stroke-linecap="round" stroke-linejoin="round" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'student', 'file' => 'payments.php', 'label' => 'Payments', 'roles' => ['student', 'parent'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'student', 'file' => 'certificate.php', 'label' => 'Certificate of Registration', 'roles' => ['student', 'parent'], 'accentColor' => '#F472B6', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M14 2v6h6M9 15l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'student', 'file' => 'scholarship.php', 'label' => 'Apply for Scholarship', 'roles' => ['student', 'parent'], 'accentColor' => '#A78BFA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M22 10 12 5 2 10l10 5 10-5Z" stroke-linecap="round" stroke-linejoin="round" /><path d="M6 12v5c0 1.1 2.7 2 6 2s6-.9 6-2v-5" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
@@ -35,6 +55,7 @@ function render_shell(array $options): void {
             'section' => 'REVIEW',
             'links' => [
                 ['folder' => 'staff', 'file' => 'admissions.php', 'label' => 'Applications Review', 'roles' => ['admissions'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke-linecap="round" stroke-linejoin="round" /><path d="m9 14 2 2 4-4" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'staff', 'file' => 'interviews.php', 'label' => 'SHS Interviews', 'roles' => ['guidance', 'admissions', 'principal', 'ict_head'], 'accentColor' => '#F472B6', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'payment_transactions.php', 'label' => 'Payment Transactions', 'roles' => ['treasury'], 'accentColor' => '#F59E0B', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'payment_verification.php', 'label' => 'Payment Verification', 'roles' => ['treasury'], 'accentColor' => '#FBBF24', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="2" y="5" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M2 10h20" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
                 ['folder' => 'staff', 'file' => 'fee_schedule.php', 'label' => 'Fee Schedule', 'roles' => ['principal', 'treasury'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
@@ -48,6 +69,8 @@ function render_shell(array $options): void {
             'section' => 'ADMINISTRATION',
             'links' => [
                 ['folder' => 'staff', 'file' => 'school_years.php', 'label' => 'School Years', 'roles' => ['principal', 'ict_head'], 'accentColor' => '#22D3EE', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><rect x="3" y="4" width="18" height="18" rx="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M16 2v4M8 2v4M3 10h18" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
+                ['folder' => 'staff', 'file' => 'curriculum.php', 'label' => 'Curriculum', 'roles' => ['principal', 'registrar'], 'accentColor' => '#34D399', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'],
+                ['folder' => 'staff', 'file' => 'sections.php', 'label' => 'Sections', 'roles' => ['principal', 'registrar'], 'accentColor' => '#60A5FA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'],
                 ['folder' => 'staff', 'file' => 'user_management.php', 'label' => 'User Management', 'roles' => ['ict_head'], 'accentColor' => '#A78BFA', 'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round" /><circle cx="9" cy="7" r="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke-linecap="round" stroke-linejoin="round" /></svg>'],
             ],
         ],
@@ -108,7 +131,7 @@ function render_shell(array $options): void {
         <div class="px-5 py-5 border-b border-white/10 shrink-0">
           <span class="text-lg font-semibold">
             <span class="text-logo-green">HRSK</span>
-            <span class="text-logo-blue"> • enrollero</span>
+            <span class="text-logo-blue"> • RedeemerHub</span>
           </span>
         </div>
         <div class="px-5 py-4 flex items-center gap-3 border-b border-white/10 shrink-0">
@@ -166,7 +189,16 @@ function render_shell(array $options): void {
               <?php endforeach; ?>
             <?php elseif ($currentLink): ?>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              <span class="text-gray-900 font-medium"><?= htmlspecialchars($currentLink['label']) ?></span>
+              <?php if ($detailLabel): ?>
+                <a href="<?= htmlspecialchars($currentLink['computedHref']) ?>" class="hover:text-gray-700 transition-colors"><?= htmlspecialchars($currentLink['label']) ?></a>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <span class="text-gray-900 font-medium"><?= htmlspecialchars($detailLabel) ?></span>
+              <?php else: ?>
+                <span class="text-gray-900 font-medium"><?= htmlspecialchars($currentLink['label']) ?></span>
+              <?php endif; ?>
+            <?php elseif ($detailLabel): ?>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 text-gray-400"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <span class="text-gray-900 font-medium"><?= htmlspecialchars($detailLabel) ?></span>
             <?php endif; ?>
           </nav>
         </div>

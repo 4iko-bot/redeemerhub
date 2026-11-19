@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/student_context.php';
 
-$staffRoleOptions = ['faculty', 'registrar', 'admissions', 'treasury', 'principal', 'ict_head'];
+$staffRoleOptions = ['faculty', 'registrar', 'admissions', 'treasury', 'principal', 'ict_head', 'guidance'];
 $message = '';
 $errors = [];
 
@@ -318,7 +318,7 @@ $userTotal  = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 
 $roleLabels = [
     'faculty' => 'Faculty', 'registrar' => 'Registrar', 'admissions' => 'Admissions',
-    'treasury' => 'Treasury', 'principal' => 'Principal', 'ict_head' => 'ICT Head',
+    'treasury' => 'Treasury', 'principal' => 'Principal', 'ict_head' => 'ICT Head', 'guidance' => 'Guidance',
 ];
 $relationshipLabels = ['self' => 'Self', 'father' => 'Father', 'mother' => 'Mother', 'guardian' => 'Guardian'];
 
@@ -452,7 +452,7 @@ ob_start();
 
   <?php if ($tab === 'staff'): ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-      <table class="w-full text-sm">
+      <div class="overflow-x-auto"><table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr class="text-left text-xs font-semibold text-gray-500">
             <?php $sortableTh('empno', 'Employee No.'); ?>
@@ -510,11 +510,11 @@ ob_start();
             </tr>
           <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
     </div>
   <?php else: ?>
     <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-      <table class="w-full text-sm">
+      <div class="overflow-x-auto"><table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr class="text-left text-xs font-semibold text-gray-500">
             <?php $sortableTh('name', 'Name'); ?>
@@ -559,7 +559,7 @@ ob_start();
             </tr>
           <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
     </div>
     <p class="text-xs text-gray-400 mt-3">
       Deactivating a parent/student account blocks their login but keeps their enrollment, payment, and document history intact - use this once a student has graduated or a family has left the school.
@@ -567,8 +567,8 @@ ob_start();
 
     <!--PER-ROW "MANAGE CHILDREN" MODALS-->
     <?php foreach ($userList as $u): ?>
-      <div id="manageChildrenModal<?= $u['user_id'] ?>" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-xl w-full max-w-md p-6">
+      <div id="manageChildrenModal<?= $u['user_id'] ?>" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
           <div class="flex items-start justify-between mb-4">
             <div>
               <h3 class="text-lg font-bold text-gray-900">Manage Children</h3>
@@ -592,7 +592,7 @@ ob_start();
                     <input type="hidden" name="action" value="unlink_student">
                     <input type="hidden" name="user_id" value="<?= $u['user_id'] ?>">
                     <input type="hidden" name="student_id" value="<?= $child['student_id'] ?>">
-                    <button type="submit" class="text-xs font-medium px-2.5 py-1 rounded-md border border-status-red-text text-status-red-text hover:bg-status-red-bg transition-colors shrink-0">Unlink</button>
+                    <button type="submit" class="text-xs font-semibold px-2.5 py-1 rounded-md border border-status-red-text text-status-red-text hover:bg-status-red-bg transition-colors shrink-0">Unlink</button>
                   </form>
                 </div>
               <?php endforeach; ?>
@@ -627,8 +627,8 @@ ob_start();
   <?php endif; ?>
 </div>
 
-<div id="addStaffModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-  <div class="bg-white rounded-xl w-full max-w-md p-6">
+<div id="addStaffModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <div class="flex items-start justify-between mb-4">
       <h3 class="text-lg font-bold text-gray-900">Add Employee</h3>
       <button type="button" onclick="document.getElementById('addStaffModal').classList.add('hidden'); document.getElementById('addStaffModal').classList.remove('flex');" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -678,8 +678,8 @@ ob_start();
   </div>
 </div>
 <!-- EDIT EMPLOYEE MODAL -->
-<div id="editEmployeeModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-  <div class="bg-white rounded-xl w-full max-w-md p-6">
+<div id="editEmployeeModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <div class="flex items-start justify-between mb-4">
       <h3 class="text-lg font-bold text-gray-900">Edit Employee</h3>
       <button type="button" onclick="closeModalById('editEmployeeModal')" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -703,8 +703,8 @@ ob_start();
 </div>
 
 <!-- RESET PASSWORD MODAL -->
-<div id="resetPasswordModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-  <div class="bg-white rounded-xl w-full max-w-md p-6">
+<div id="resetPasswordModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <div class="flex items-start justify-between mb-1">
       <h3 class="text-lg font-bold text-gray-900">Reset Password</h3>
       <button type="button" onclick="closeModalById('resetPasswordModal')" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -745,7 +745,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'User Management — enrollero',
+    'pageTitle' => 'User Management — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

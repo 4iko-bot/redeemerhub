@@ -270,7 +270,7 @@ ob_start();
   </div>
 
   <div class="grid lg:grid-cols-[1.6fr_1fr] gap-6">
-    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <h2 class="text-lg font-bold text-gray-900 mb-5">Fee Breakdown</h2>
 
       <?php if (!$feesConfigured): ?>
@@ -409,7 +409,7 @@ ob_start();
         <p class="text-sm text-gray-600 mb-2">BDO · GCash</p>
         <p class="text-xs text-gray-400">
           Payments are settled directly through these channels, then verified
-          here using your proof of payment upload — enrollero does not
+          here using your proof of payment upload — RedeemerHub does not
           process payments directly.
         </p>
       </div>
@@ -417,8 +417,8 @@ ob_start();
   </div>
 </div>
 
-<div id="paymentModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
-  <div class="bg-white rounded-xl w-full max-w-sm p-6">
+<div id="paymentModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-sm p-6 my-8">
     <div class="flex items-start justify-between mb-4">
       <h3 class="text-lg font-bold text-gray-900" id="modalTitle">Choose Payment Method</h3>
       <button type="button" onclick="closePaymentModal()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
@@ -518,7 +518,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Payments — enrollero',
+    'pageTitle' => 'Payments — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,

@@ -80,9 +80,9 @@ ob_start();
 
 <div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
   <?= ui_header('Academic Calendar', 'S.Y. ' . $viewYear . '-' . ($viewYear + 1) . ' · Stay updated with school events and important dates.') ?>
-  <div class="grid lg:grid-cols-[1fr_320px] gap-6">
+  <div class="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
     <!-- Calendar Card -->
-    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6 min-w-0">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-lg font-bold text-gray-900"><?= htmlspecialchars($monthNames[$viewMonth]) ?> <?= $viewYear ?></h2>
         <div class="flex items-center gap-1">
@@ -108,27 +108,27 @@ ob_start();
       </div>
 
       <!-- Day headers -->
-      <div class="grid grid-cols-7 gap-1 mb-2">
+      <div class="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-1 mb-2">
         <?php foreach (['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as $d): ?>
           <div class="text-xs font-semibold text-gray-400 text-center py-2"><?= $d ?></div>
         <?php endforeach; ?>
       </div>
 
       <!-- Calendar grid -->
-      <div class="grid grid-cols-7 gap-1">
+      <div class="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-1">
         <?php foreach ($cells as $cell): ?>
           <?php
           $dayEvents = $cell['inCurrentMonth'] ? ($eventsByDate[$cell['dateKey']] ?? []) : [];
           $hasBg = count($dayEvents) > 0;
           ?>
-          <div class="min-h-[80px] rounded-lg border p-2 <?= $cell['inCurrentMonth'] ? 'border-gray-100' : 'border-transparent' ?> <?= $hasBg ? 'bg-blue-50/40 border-blue-100' : '' ?>">
+          <div class="min-h-[80px] min-w-0 overflow-hidden rounded-lg border p-1.5 sm:p-2 <?= $cell['inCurrentMonth'] ? 'border-gray-100' : 'border-transparent' ?> <?= $hasBg ? 'bg-blue-50/40 border-blue-100' : '' ?>">
             <span class="text-sm <?= $cell['inCurrentMonth'] ? ($hasBg ? 'font-bold text-gray-900' : 'text-gray-700') : 'text-gray-300' ?>">
               <?= $cell['day'] ?>
             </span>
-            <div class="mt-1 space-y-1">
+            <div class="mt-1 space-y-1 min-w-0">
               <?php foreach ($dayEvents as $event): ?>
                 <?php $styles = $categoryStyles[$event['category']] ?? $categoryStyles['Academics']; ?>
-                <form method="POST" style="display: inline;">
+                <form method="POST" class="block">
               <input type="hidden" name="selectedEvent" value="<?= htmlspecialchars($event['label']) ?>">
               <input type="hidden" name="selectedCategory" value="<?= htmlspecialchars($event['category']) ?>">
               <input type="hidden" name="selectedDescription" value="<?= htmlspecialchars($event['description']) ?>">
@@ -148,7 +148,7 @@ ob_start();
     <div class="space-y-6">
       <!-- Categories -->
       <div class="bg-card border border-gray-200 rounded-xl p-6">
-        <h3 class="text-lg font-bold text-gray-900 mb-3">Categories</h3>
+        <h3 class="<?= UI_H2 ?>">Categories</h3>
         <div class="space-y-2">
           <?php foreach (['Enrollment', 'Finance', 'Scholarships', 'Academics'] as $cat): ?>
             <?php $styles = $categoryStyles[$cat]; ?>
@@ -163,7 +163,7 @@ ob_start();
 
       <!-- Priority Events -->
       <div class="bg-card border border-gray-200 rounded-xl p-6">
-        <h3 class="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
+        <h3 class="<?= UI_H2 ?> flex items-center gap-2">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-primary">
             <rect x="3" y="4" width="18" height="18" rx="2" stroke-linecap="round" stroke-linejoin="round"></rect>
             <path d="M16 2v4M8 2v4M3 10h18" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -177,7 +177,7 @@ ob_start();
             $date = new DateTime($event['date']);
             $displayDate = $date->format('M j, Y');
             ?>
-            <form method="POST" style="display: inline; width: 100%;">
+            <form method="POST" class="block">
               <input type="hidden" name="selectedEvent" value="<?= htmlspecialchars($event['label']) ?>">
               <input type="hidden" name="selectedCategory" value="<?= htmlspecialchars($event['category']) ?>">
               <input type="hidden" name="selectedDescription" value="<?= htmlspecialchars($event['description']) ?>">
@@ -216,8 +216,8 @@ $pageContent = ob_get_clean();
 if ($selectedEvent) {
   $styles = $categoryStyles[$selectedEvent['category']] ?? $categoryStyles['Academics'];
   $displayDate = date('l, F j, Y', strtotime($selectedEvent['date']));
-  $pageContent .= '<div class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-xl w-full max-w-sm p-6">
+  $pageContent .= '<div class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-xl w-full max-w-sm p-6 my-8">
       <div class="flex items-start justify-between mb-3">
         <span class="text-xs font-semibold px-2.5 py-1 rounded-md ' . $styles['badgeBg'] . ' ' . $styles['badgeText'] . '">' . htmlspecialchars($selectedEvent['category']) . '</span>
         <a href="?" class="text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Close">×</a>
@@ -232,12 +232,12 @@ if ($selectedEvent) {
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Academic Calendar — enrollero',
+    'pageTitle' => 'Academic Calendar — RedeemerHub',
     'sectionLabel' => 'Student',
     'userName' => $loggedInUserName,
     'userRole' => ucfirst($loggedInUserRole),
     'brandPrimary' => 'HRSK',
-    'brandSecondary' => 'enrollero',
+    'brandSecondary' => 'RedeemerHub',
     'signOutHref' => '../logout.php',
 ]);
 ?>

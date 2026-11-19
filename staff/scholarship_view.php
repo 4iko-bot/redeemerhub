@@ -100,7 +100,7 @@ ob_start();
         <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">
           <?= htmlspecialchars($app['student_first_name'] . ' ' . $app['student_last_name']) ?>
         </h1>
-        <p class="text-sm text-gray-500 mb-2"><?= htmlspecialchars($app['schol_title']) ?></p>
+        <p class="text-gray-500 text-sm md:text-base mb-2"><?= htmlspecialchars($app['schol_title']) ?></p>
         <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$app['scholapp_status']] ?? 'bg-gray-100 text-gray-600' ?>">
           <?= htmlspecialchars(strtoupper($app['scholapp_status'])) ?>
         </span>
@@ -118,7 +118,7 @@ ob_start();
   <?php endif; ?>
 
   <!--STUDENT INFORMATION-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
     <h2 class="text-lg font-bold text-gray-900 mb-5">Student Information</h2>
     <div class="grid md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
       <div><span class="text-gray-500">LRN:</span> <span class="font-medium text-gray-900"><?= htmlspecialchars($app['student_lrn']) ?></span></div>
@@ -137,7 +137,7 @@ ob_start();
   </div>
 
   <!--SCHOLARSHIP INFO-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
     <h2 class="text-lg font-bold text-gray-900 mb-5">Scholarship</h2>
     <div class="flex flex-wrap gap-2 mb-2">
       <?php foreach ($tags as $tag): ?>
@@ -150,7 +150,7 @@ ob_start();
   </div>
 
   <!--SUBMITTED REQUIREMENTS-->
-  <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+  <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
     <h2 class="text-lg font-bold text-gray-900 mb-5">Submitted Requirements</h2>
     <?php if (empty($requirements)): ?>
       <p class="text-sm text-gray-500">This scholarship has no requirement documents configured.</p>
@@ -174,7 +174,7 @@ ob_start();
   </div>
 
   <?php if ($hasRemarks && $app['scholapp_remarks'] && $app['scholapp_status'] !== 'pending'): ?>
-    <div class="bg-card border border-gray-200 rounded-xl p-8 mb-6">
+    <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
       <h2 class="text-lg font-bold text-gray-900 mb-5">Remarks</h2>
       <p class="text-sm text-gray-700 whitespace-pre-line"><?= htmlspecialchars($app['scholapp_remarks']) ?></p>
     </div>
@@ -182,7 +182,7 @@ ob_start();
 
   <!--APPROVE/REJECT ACTIONS-->
   <?php if ($app['scholapp_status'] === 'pending'): ?>
-    <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8">
+    <div class="bg-card border border-gray-200 rounded-xl p-6">
       <?php if ($hasRemarks): ?>
         <div class="mb-5">
           <label class="block text-sm font-medium text-gray-700 mb-1">Remarks (optional)</label>
@@ -203,7 +203,7 @@ ob_start();
           <input type="hidden" name="confirmed_review" id="confirmed_review_input" value="">
           <?php if ($hasRemarks): ?><input type="hidden" name="remarks" id="approveRemarks"><?php endif; ?>
           <button type="submit" id="approveBtn" disabled
-            class="bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium px-6 py-2.5 rounded-lg transition-colors">
+            class="bg-forest hover:bg-forest-hover disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">
             Approve Application
           </button>
         </form>
@@ -266,7 +266,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Scholarship Application — enrollero',
+    'pageTitle' => 'Scholarship Application — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

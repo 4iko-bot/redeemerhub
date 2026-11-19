@@ -35,12 +35,12 @@ ob_start();
   <?php endif; ?>
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Certificate of Registration</h1>
-    <p class="text-gray-500 text-sm md:text-base">Issued once the downpayment has been verified by the Treasury Office.</p>
+    <p class="text-gray-500 text-sm md:text-base">Issued, together with your payment receipt, once Treasury verifies your downpayment.</p>
   </div>
   <div class="bg-card border border-gray-200 rounded-xl p-8 text-center">
     <p class="text-sm text-gray-600 mb-4">
       <?= $student ? 'The certificate for <span class="font-medium text-gray-900">' . htmlspecialchars($student['student_first_name'] . ' ' . $student['student_last_name']) . '</span>' : 'The certificate' ?>
-      isn't available yet. Complete the registration form, upload requirements, and pay the downpayment — it appears here after Treasury verifies it.
+      isn't available yet. Complete the registration form, upload requirements, and pay the downpayment — it appears here, with your receipt, after Treasury verifies it.
     </p>
     <a href="payments.php" class="inline-block bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Go to Payments</a>
   </div>
@@ -49,7 +49,7 @@ ob_start();
 $pageContent = ob_get_clean();
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Certificate of Registration — enrollero',
+    'pageTitle' => 'Certificate of Registration — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'activeChildName' => $student ? $student['student_first_name'] . ' ' . $student['student_last_name'] : null,

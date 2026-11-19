@@ -186,7 +186,7 @@ ob_start();
 
 <!-- Add / edit modal -->
 <div id="secModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center z-50 p-4">
-  <form method="POST" class="bg-white rounded-xl p-6 w-full max-w-md">
+  <form method="POST" class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <h3 id="secTitle" class="text-lg font-bold text-gray-900 mb-4">Add Section</h3>
     <input type="hidden" name="action" value="save_section">
     <input type="hidden" name="sy" value="<?= $syId ?>">
@@ -250,7 +250,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Sections — enrollero',
+    'pageTitle' => 'Sections — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

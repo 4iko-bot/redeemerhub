@@ -17,7 +17,7 @@ $stmt = $pdo->prepare(
     "SELECT e.enrollment_id, e.enrollment_grade_level, e.enrollment_submitted_by,
             s.student_first_name, s.student_last_name, s.student_lrn
      FROM enrollments e JOIN students s ON s.student_id = e.enrollment_student_id
-     WHERE e.enrollment_sy_id = ? AND e.enrollment_status = 'approved'
+     WHERE e.enrollment_sy_id = ? AND e.enrollment_status = 'approved' AND e.enrollment_interview_status IN ('not_required','completed')
      ORDER BY s.student_last_name, s.student_first_name"
 );
 $stmt->execute([$currentSy['sy_id']]);
@@ -143,8 +143,8 @@ ob_start();
       </div>
     </div>
     <div class="flex gap-3">
-      <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-5 py-2.5 rounded-lg transition-colors">Record payment</button>
-      <a href="payment_transactions.php" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-5 py-2.5 rounded-lg transition-colors">Cancel</a>
+      <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Record payment</button>
+      <a href="payment_transactions.php" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Cancel</a>
     </div>
   </form>
 </div>
@@ -182,7 +182,7 @@ $pageContent = ob_get_clean();
 
 render_shell([
     'pageContent' => $pageContent,
-    'pageTitle' => 'Record Payment — enrollero',
+    'pageTitle' => 'Record Payment — RedeemerHub',
     'userName' => $loggedInUserName,
     'userRole' => $loggedInUserRole,
     'signOutHref' => '../logout.php',

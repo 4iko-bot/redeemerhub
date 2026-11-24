@@ -69,17 +69,17 @@
 
   <!--TOP NAV-->
   <header class="flex items-center justify-between px-6 md:px-12 py-4 border-b-2 border-primary/40 bg-white">
-    <div class="flex items-center gap-2">
-      <!-- TODO: replace with actual school logo, e.g. /images/logo.png -->
-      <div class="w-8 h-8 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center shrink-0">
         <img
           src="images/hrsk_logo.png"
           alt="Holy Redeemer School of Kalookan logo"
           class="w-full h-full object-cover">
       </div>
-      <span class="text-xl font-semibold text-primary">
-        RedeemerHub
-      </span>
+      <!-- RedeemerHub logo: put your file at images/redeemerhub_logo.svg (or .png). If it's missing, the text shows instead. -->
+      <img src="images/redeemerhub_logo.svg" alt="RedeemerHub" class="h-8 w-auto"
+           onerror="if(!this.dataset.f){this.dataset.f=1;this.src='images/redeemerhub_logo.png';}else{this.remove();document.getElementById('brandText').classList.remove('hidden');}">
+      <span id="brandText" class="hidden text-xl font-semibold text-primary">RedeemerHub</span>
     </div>
     <a href="login.php" class="bg-primary hover:bg-primary-hover text-white font-medium px-5 py-2 rounded-lg transition-colors">
       Sign In
@@ -202,7 +202,7 @@
           <p class="text-sm text-gray-600">Kindergarten to Grade 12 education built on strong foundations.</p>
         </div>
 
-        <!-- SHS Tracks -->
+        <!-- SHS Clusters -->
         <div class="bg-card rounded-xl p-6 shadow-xl hover:shadow-2xl transition-shadow">
           <div class="flex items-center gap-3 mb-3">
             <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center bg-orange-50 text-orange-600">
@@ -211,9 +211,9 @@
                 <path d="m15 9-3 6-3-6 6 0Z" stroke-linejoin="round" />
               </svg>
             </div>
-            <h3 class="font-semibold text-gray-900">SHS Tracks</h3>
+            <h3 class="font-semibold text-gray-900">SHS Clusters</h3>
           </div>
-          <p class="text-sm text-gray-600">Choose from our Academic or Technical Professional Track.</p>
+          <p class="text-sm text-gray-600">Five clusters to choose from: Edu-Bus-Tec, Edu-Soc-Tec, Edu-TVL, Edu-Sci-Tec and Edu-Eng-Tec. A short career interview helps place each student.</p>
         </div>
 
         <!-- Holistic Development -->

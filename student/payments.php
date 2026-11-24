@@ -194,7 +194,7 @@ foreach (['uniform' => 'Uniform Fees', 'books' => 'Book Fee Schedule'] as $kind 
 ob_start();
 ?>
 
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Payments', 'View payment history and manage upcoming payments for this child.', '<a href="payment_log.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Payment Log</a>') ?>
 
   <?php if ($enrollment && ($enrollment['enrollment_standing'] ?? '') === 'enrolled'): ?>

@@ -151,5 +151,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 </main>
 
+<?php require __DIR__ . '/includes/required_marks.php'; ?>
 </body>
 </html>

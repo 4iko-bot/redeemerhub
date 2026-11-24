@@ -41,7 +41,7 @@ function statusBadgeClasses(string $status): string {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Payment Log', 'Full payment history for this child.', '<a href="payments.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">← Back to Payments</a>') ?>
 
   <?php if (!$enrollment): ?>

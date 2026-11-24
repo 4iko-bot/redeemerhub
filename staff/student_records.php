@@ -7,17 +7,17 @@ require_once __DIR__ . '/../includes/db.php';
 $search = trim($_GET['search'] ?? '');
 $statusFilter = $_GET['status'] ?? '';
 
-// Full archive: one row per student (ever), showing their most recent
-// school year's enrollment status/grade — not scoped to just this year.
+// Archive of students whose application was APPROVED by Admissions (one row per student), showing their most
+// recent approved enrollment. Drafts, pending and returned applications don't appear here.
 $sql = "SELECT s.*, e.enrollment_id, e.enrollment_status, e.enrollment_standing, e.enrollment_grade_level, u.user_email
         FROM students s
         LEFT JOIN enrollments e ON e.enrollment_id = (
             SELECT e2.enrollment_id FROM enrollments e2
-            WHERE e2.enrollment_student_id = s.student_id
+            WHERE e2.enrollment_student_id = s.student_id AND e2.enrollment_status = 'approved'
             ORDER BY e2.enrollment_sy_id DESC LIMIT 1
         )
         LEFT JOIN users u ON u.user_id = e.enrollment_submitted_by
-        WHERE 1=1";
+        WHERE e.enrollment_id IS NOT NULL";
 $params = [];
 
 if ($search !== '') {
@@ -44,13 +44,8 @@ $statusStyles = [
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
-    <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Student Records</h1>
-    <p class="text-gray-500 text-sm md:text-base">
-      Full archive of every student who has ever applied — including transferred, dropped out, and graduated students.
-    </p>
-  </div>
+<div class="<?= UI_PAGE ?>">
+  <?= ui_header('Student Records', 'Every student whose application has been approved — including those who later transferred, dropped out or graduated.') ?>
 
   <form method="GET" class="bg-card border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-end">
     <div class="flex-1 min-w-[200px]">

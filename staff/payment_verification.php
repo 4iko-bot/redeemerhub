@@ -101,7 +101,7 @@ $statusStyles = [
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">Payment Verification</h1>
     <p class="text-gray-500 text-sm md:text-base">Review and verify student proof-of-payment submissions.</p>

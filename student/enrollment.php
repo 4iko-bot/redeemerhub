@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/enroll_tracker.php';
 require_once __DIR__ . '/../includes/student_context.php';
 require_once __DIR__ . '/../includes/school_year.php';
 require_once __DIR__ . '/../includes/review_reasons.php';
+require_once __DIR__ . '/../includes/child_cards.php';
 
 $steps = [
   ['label' => 'Registration Form'],
@@ -54,6 +55,13 @@ function upsertGuardian(PDO $pdo, int $studentId, string $relationship, ?string 
 }
 
 $currentSy = get_current_school_year($pdo);
+
+// "Switch" button in the Your Children panel at the bottom of this page.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['switch_to'])) {
+    set_active_student($pdo, $loggedInUserId, (int) $_POST['switch_to']);
+    header('Location: enrollment.php');
+    exit;
+}
 
 //WHICH CHILD ARE WE WORKING ON? =====
 $newChildMode = isset($_GET['new']);
@@ -153,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $isShsSave = in_array($formData['gradeLevel'], $shsGrades, true);
         if (!$isShsSave) $formData['intendedCourse'] = '';
         if ($formData['lrn'] === '') $errors[] = 'LRN is required.';
+        elseif (!preg_match('/^\d{12}$/', $formData['lrn'])) $errors[] = 'LRN must be exactly 12 digits.';
         if ($formData['lastName'] === '') $errors[] = 'Last Name is required.';
         if ($formData['firstName'] === '') $errors[] = 'First Name is required.';
         if ($formData['birthDate'] === '') $errors[] = 'Birth Date is required.';
@@ -171,10 +180,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($formData['fatherName'] === '' && $formData['motherName'] === '' && $formData['guardianName'] === '') {
             $errors[] = 'Please provide at least one parent or guardian (father, mother, or guardian name).';
         }
+        if ($formData['fatherName'] !== '' && $formData['fatherOccupation'] === '') $errors[] = "Father's occupation is required.";
+        if ($formData['motherName'] !== '' && $formData['motherOccupation'] === '') $errors[] = "Mother's occupation is required.";
 
-        if (empty($errors) && $newChildMode) {
-            $dupe = $pdo->prepare('SELECT student_id FROM students WHERE student_lrn = ? LIMIT 1');
-            $dupe->execute([$formData['lrn']]);
+        if (empty($errors)) {
+            // No duplicates: the LRN may not belong to ANY other student (this child's own record is fine).
+            $dupe = $pdo->prepare('SELECT student_id FROM students WHERE student_lrn = ? AND student_id <> ? LIMIT 1');
+            $dupe->execute([$formData['lrn'], (int) $studentId]);
             if ($dupe->fetch()) {
                 $errors[] = 'That LRN is already registered to another student in the system.';
             }
@@ -231,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $insE = $pdo->prepare(
                         'INSERT INTO enrollments (enrollment_student_id, enrollment_sy_id, enrollment_grade_level, enrollment_intended_course, enrollment_interview_status, enrollment_last_school_attended, enrollment_school_address, enrollment_general_average, enrollment_reasons_for_leaving, enrollment_status, enrollment_submitted_by)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "submitted", ?)'
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "draft", ?)'
                     );
                     $insE->execute([
                         $studentId, $currentSy['sy_id'], $formData['gradeLevel'], $intended, $newIv,
@@ -274,7 +286,7 @@ $activeChildName = $student ? ($student['student_first_name'] . ' ' . $student['
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Enrollment', 'Complete the registration form for S.Y. ' . htmlspecialchars($currentSy['sy_label']) . '.') ?>
 
   <?php if ($enrollment && $enrollment['enrollment_status'] === 'rejected'): ?>
@@ -299,7 +311,7 @@ ob_start();
   <?php elseif ($newChildMode): ?>
     <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?php if (!empty(get_linked_students($pdo, $loggedInUserId))): ?>
-        You're registering a <span class="font-semibold">new child</span>. <a href="select_student.php" class="underline">Back to children enrollment management</a>
+        You're registering a <span class="font-semibold">new child</span>. <a href="enrollment.php" class="underline">Back to your children</a>
       <?php else: ?>
         Welcome! Fill out your child's registration form below to start the enrollment.
       <?php endif; ?>
@@ -308,7 +320,8 @@ ob_start();
 
   <?php if ($saved): ?>
     <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
-      Your registration form has been saved successfully.
+      <span class="font-semibold">Registration form saved.</span> It stays a draft until you upload the required documents and press <span class="font-semibold">Submit Application</span> on the
+      <a href="requirements.php" class="underline font-semibold">Requirements</a> page.
     </div>
   <?php endif; ?>
 
@@ -340,7 +353,7 @@ ob_start();
       <h2 class="<?= $sectionHeaderClass ?>">Student Information</h2>
       <div class="grid md:grid-cols-2 gap-x-8 gap-y-6">
         <div><label class="<?= $labelClass ?>">Student Number:</label><input type="text" placeholder="Assigned upon approval" disabled class="<?= $disabledInputClass ?>" value="<?= htmlspecialchars($student['student_number'] ?? '') ?>"></div>
-        <div><label class="<?= $labelClass ?>">LRN:<span class="text-red-500">*</span></label><input type="text" name="lrn" value="<?= htmlspecialchars($formData['lrn']) ?>" required maxlength="12" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="12-digit LRN" class="<?= $inputClass ?>"></div>
+        <div><label class="<?= $labelClass ?>">LRN:<span class="text-red-500">*</span></label><input type="text" name="lrn" value="<?= htmlspecialchars($formData['lrn']) ?>" required maxlength="12" minlength="12" pattern="[0-9]{12}" title="12-digit LRN" inputmode="numeric" id="lrnField" data-exclude="<?= (int) $studentId ?>" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="12-digit LRN" class="<?= $inputClass ?>"><p id="lrnWarn" class="hidden text-xs text-status-red-text mt-1.5">This LRN is already registered to another student. Please check the number, or contact the school if this is your child.</p></div>
         <div><label class="<?= $labelClass ?>">First Name:<span class="text-red-500">*</span></label><input type="text" name="firstName" value="<?= htmlspecialchars($formData['firstName']) ?>" required class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Last Name:<span class="text-red-500">*</span></label><input type="text" name="lastName" value="<?= htmlspecialchars($formData['lastName']) ?>" required class="<?= $inputClass ?>"></div>
         <div><label class="<?= $labelClass ?>">Middle Name:</label><input type="text" name="middleName" value="<?= htmlspecialchars($formData['middleName']) ?>" class="<?= $inputClass ?>"></div>
@@ -377,16 +390,16 @@ ob_start();
         <div>
           <h3 class="text-sm font-semibold text-gray-800 mb-3">Father's Information</h3>
           <div class="space-y-4">
-            <div><label class="<?= $labelClass ?>">Father's Name:</label><input type="text" name="fatherName" value="<?= htmlspecialchars($formData['fatherName']) ?>" class="<?= $inputClass ?>"></div>
-            <div><label class="<?= $labelClass ?>">Occupation:</label><input type="text" name="fatherOccupation" value="<?= htmlspecialchars($formData['fatherOccupation']) ?>" class="<?= $inputClass ?>"></div>
+            <div><label class="<?= $labelClass ?>">Father's Name:</label><input type="text" name="fatherName" id="fatherName" value="<?= htmlspecialchars($formData['fatherName']) ?>" class="<?= $inputClass ?>"></div>
+            <div><label class="<?= $labelClass ?>">Occupation:</label><input type="text" name="fatherOccupation" id="fatherOccupation" value="<?= htmlspecialchars($formData['fatherOccupation']) ?>" class="<?= $inputClass ?>"></div>
             <div><label class="<?= $labelClass ?>">Contact Number:</label><input type="tel" name="fatherContact" value="<?= htmlspecialchars($formData['fatherContact']) ?>" pattern="[0-9]{11}" maxlength="11" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="09XXXXXXXXX" class="<?= $inputClass ?>"></div>
           </div>
         </div>
         <div>
           <h3 class="text-sm font-semibold text-gray-800 mb-3">Mother's Information</h3>
           <div class="space-y-4">
-            <div><label class="<?= $labelClass ?>">Mother's Name:</label><input type="text" name="motherName" value="<?= htmlspecialchars($formData['motherName']) ?>" class="<?= $inputClass ?>"></div>
-            <div><label class="<?= $labelClass ?>">Occupation:</label><input type="text" name="motherOccupation" value="<?= htmlspecialchars($formData['motherOccupation']) ?>" class="<?= $inputClass ?>"></div>
+            <div><label class="<?= $labelClass ?>">Mother's Name:</label><input type="text" name="motherName" id="motherName" value="<?= htmlspecialchars($formData['motherName']) ?>" class="<?= $inputClass ?>"></div>
+            <div><label class="<?= $labelClass ?>">Occupation:</label><input type="text" name="motherOccupation" id="motherOccupation" value="<?= htmlspecialchars($formData['motherOccupation']) ?>" class="<?= $inputClass ?>"></div>
             <div><label class="<?= $labelClass ?>">Contact Number:</label><input type="tel" name="motherContact" value="<?= htmlspecialchars($formData['motherContact']) ?>" pattern="[0-9]{11}" maxlength="11" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" placeholder="09XXXXXXXXX" class="<?= $inputClass ?>"></div>
           </div>
         </div>
@@ -405,9 +418,35 @@ ob_start();
       <a href="requirements.php" class="border border-primary text-primary hover:bg-blue-50 font-medium px-6 py-2.5 rounded-lg transition-colors inline-block">Upload Requirements</a>
     </div>
   </form>
+
+  <?php if (!$isStudentRole): ?>
+    <div class="mt-6"><?= render_children_panel($pdo, $loggedInUserId, $currentSy, $studentId ? (int) $studentId : null, 'enrollment.php', $newChildMode) ?></div>
+  <?php endif; ?>
 </div>
 <script>
   (function () {
+    // Occupation is required for any parent whose name is filled in.
+    ['father', 'mother'].forEach(function (p) {
+      var n = document.getElementById(p + 'Name'), o = document.getElementById(p + 'Occupation');
+      if (!n || !o) return;
+      function sync() { o.required = n.value.trim() !== ''; }
+      n.addEventListener('input', sync); sync();
+    });
+    // Live duplicate-LRN warning.
+    var lrn = document.getElementById('lrnField'), warn = document.getElementById('lrnWarn'), t;
+    if (lrn) lrn.addEventListener('input', function () {
+      clearTimeout(t);
+      warn.classList.add('hidden'); lrn.setCustomValidity('');
+      if (lrn.value.length !== 12) return;
+      t = setTimeout(function () {
+        fetch('check_lrn.php?lrn=' + lrn.value + '&exclude=' + lrn.dataset.exclude)
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d.exists) { warn.classList.remove('hidden'); lrn.setCustomValidity('This LRN is already registered.'); lrn.classList.add('border-status-red-text'); }
+            else lrn.classList.remove('border-status-red-text');
+          }).catch(function () {});
+      }, 300);
+    });
     // Age updates as soon as a birth date is picked.
     var birth = document.getElementById('birthDate');
     var ageField = document.getElementById('ageField');

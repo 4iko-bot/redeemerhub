@@ -32,8 +32,8 @@ $filtered = array_filter($resources, function($r) use ($query) {
 ob_start();
 ?>
 
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <?= ui_header('Student Resources', 'Access the handbook and guides for the current academic year.') ?>
+<div class="<?= UI_PAGE ?>">
+  <?= ui_header('Document Repository', 'Access the handbook and guides for the current academic year.') ?>
   <div class="bg-card border border-gray-200 rounded-xl p-6">
     <div class="flex items-start justify-end gap-4 flex-wrap mb-6">
 

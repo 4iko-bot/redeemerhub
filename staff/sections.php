@@ -120,7 +120,7 @@ $inputCls = 'border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 b
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header(
       'Sections',
       'Create sections for the school year and place enrolled students in them. Class schedules aren\'t managed here — students see "' . CLASS_SCHEDULE_PLACEHOLDER . '".',

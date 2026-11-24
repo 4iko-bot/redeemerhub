@@ -28,7 +28,7 @@ if ($enrollment && $enrollment['enrollment_standing'] === 'enrolled') {
 // Not enrolled yet: explain what's missing, inside the normal layout.
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?php if (!$enrollment): ?>
     <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm"><p><span class="font-semibold">Please finish the Registration Form first.</span> This page is available, but the certificate can only be issued after enrollment. <a href="enrollment.php" class="underline font-semibold">Go to Enrollment</a></p>
     </div>

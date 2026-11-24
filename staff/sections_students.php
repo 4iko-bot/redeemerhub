@@ -72,7 +72,7 @@ $sub = htmlspecialchars($sec['section_grade_level'] . ($sec['section_strand'] ? 
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Section ' . $sec['section_name'], $sub, '<a href="sections.php?sy=' . (int) $sec['section_sy_id'] . '" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">← All sections</a>') ?>
 
   <?php if ($message): ?><?= ui_alert('success', htmlspecialchars($message)) ?><?php endif; ?>

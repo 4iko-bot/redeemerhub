@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $win = $wStmt->fetch();
 
         if (!$win) $errors[] = 'Pick an interview day.';
-        if (!$ids) $errors[] = 'Tick at least one applicant.';
+        if (!$ids) $errors[] = 'Pick an applicant.';
         if ($win && $ids && $win['iw_capacity'] !== null && (int) $win['booked'] + count($ids) > (int) $win['iw_capacity']) {
             $left = max(0, (int) $win['iw_capacity'] - (int) $win['booked']);
             $errors[] = 'That day only has ' . $left . ' slot(s) left.';
@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ok = 0; $mailed = 0; $noEmail = 0;
             foreach ($ids as $eid) {
                 $a = load_applicant($pdo, $eid, $syId);
-                if (!$a || $a['enrollment_interview_status'] !== 'pending') continue;
+                if (!$a || !in_array($a['enrollment_interview_status'], ['pending', 'scheduled'], true)) continue;
                 $pdo->prepare('UPDATE enrollments SET enrollment_interview_status = "scheduled", enrollment_interview_window_id = ? WHERE enrollment_id = ?')
                     ->execute([$wid, $eid]);
                 $ok++;
@@ -157,7 +157,9 @@ $wStmt = $pdo->prepare(
 );
 $wStmt->execute([$syId]);
 $windows = $wStmt->fetchAll();
-$openWindows = array_filter($windows, function ($w) { return $w['iw_date'] >= date('Y-m-d') && ($w['iw_capacity'] === null || (int) $w['booked'] < (int) $w['iw_capacity']); });
+$today = date('Y-m-d');
+$upcoming = array_values(array_filter($windows, function ($w) use ($today) { return $w['iw_date'] >= $today; }));
+$openWindows = array_values(array_filter($upcoming, function ($w) { return $w['iw_capacity'] === null || (int) $w['booked'] < (int) $w['iw_capacity']; }));
 
 // Tab counts + list
 $cStmt = $pdo->prepare(
@@ -186,126 +188,132 @@ try {
 } catch (PDOException $e) { /* table not created yet */ }
 
 $inputCls = UI_INPUT . ' w-full';
+$nextDay = $upcoming[0] ?? null;
+
+function applicant_json(array $r): string {
+    return json_encode(['id' => (int) $r['enrollment_id'], 'name' => $r['student_first_name'] . ' ' . $r['student_last_name'],
+        'course' => $r['enrollment_intended_course'], 'cluster' => $r['enrollment_strand'], 'notes' => $r['enrollment_interview_notes']],
+        JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG);
+}
 
 ob_start();
 ?>
 <div class="<?= UI_PAGE ?>">
-  <?= ui_header('SHS Interviews', 'Grade 11/12 applicants have a short career interview before paying. Set the days and hours, schedule applicants (parents are emailed), then record the result to assign their cluster. S.Y. ' . htmlspecialchars($currentSy['sy_label']) . '.') ?>
+  <?= ui_header('SHS Interviews', 'Grade 11/12 applicants have a short career interview before they can pay. Open interview days, book applicants into them, then record the result to assign their cluster. S.Y. ' . htmlspecialchars($currentSy['sy_label']) . '.') ?>
 
   <?php foreach ($messages as $m): ?><?= ui_alert('success', htmlspecialchars($m)) ?><?php endforeach; ?>
   <?= ui_alert_list('error', $errors) ?>
 
-  <div class="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 mb-6">
-    <div class="<?= UI_CARD_BODY ?> min-w-0 self-start">
-      <h2 class="<?= UI_H2 ?>">Interview Days</h2>
-      <?php if (!$windows): ?>
-        <p class="text-sm text-gray-500">No interview days yet. Add the days and hours applicants may visit the school.</p>
-      <?php else: ?>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead><tr class="<?= UI_THEAD_ROW ?>"><th class="<?= UI_TH ?>">Date &amp; time</th><th class="<?= UI_TH ?>">Venue</th><th class="<?= UI_TH ?>">Booked</th><th class="<?= UI_TH ?>"></th></tr></thead>
-            <tbody class="divide-y divide-gray-100">
-            <?php foreach ($windows as $w): ?>
-              <tr>
-                <td class="<?= UI_TD ?>"><?= htmlspecialchars(format_interview_when($w)) ?><?php if ($w['iw_date'] < date('Y-m-d')): ?> <?= ui_badge('gray', 'Past') ?><?php endif; ?></td>
-                <td class="<?= UI_TD ?>"><?= htmlspecialchars($w['iw_venue']) ?></td>
-                <td class="<?= UI_TD ?>"><?= (int) $w['booked'] ?><?= $w['iw_capacity'] !== null ? ' / ' . (int) $w['iw_capacity'] : '' ?></td>
-                <td class="<?= UI_TD ?> text-right">
-                  <?php if ((int) $w['booked'] === 0): ?>
-                  <form method="POST" onsubmit="return confirm('Remove this interview day?');" class="inline">
-                    <input type="hidden" name="action" value="delete_window"><input type="hidden" name="window_id" value="<?= (int) $w['iw_id'] ?>"><input type="hidden" name="tab" value="<?= $tab ?>">
-                    <button class="<?= UI_BTN_DANGER_SM ?>">Remove</button>
-                  </form>
-                  <?php endif; ?>
-                </td>
-              </tr>
-            <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
-      <?php endif; ?>
+  <!-- Overview -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <?php foreach ([['Needs schedule', $counts['pending'], 'text-status-amber-text'], ['Scheduled', $counts['scheduled'], 'text-primary'], ['Completed', $counts['completed'], 'text-status-green-text']] as [$l, $n, $c]): ?>
+      <div class="<?= UI_CARD ?> p-5"><p class="text-xs font-semibold text-gray-500 uppercase tracking-wide"><?= $l ?></p><p class="text-2xl font-bold mt-1 <?= $c ?>"><?= (int) $n ?></p></div>
+    <?php endforeach; ?>
+    <div class="<?= UI_CARD ?> p-5"><p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Next interview day</p>
+      <p class="text-sm font-semibold text-gray-900 mt-2"><?= $nextDay ? htmlspecialchars(date('D, M j', strtotime($nextDay['iw_date']))) : 'None set' ?></p></div>
+  </div>
+
+  <!-- Step 1: interview days -->
+  <div class="<?= UI_CARD_BODY ?> mb-6">
+    <div class="flex items-start justify-between gap-3 flex-wrap mb-5">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">1. Interview days</h2>
+        <p class="text-sm text-gray-500">The days and hours applicants may come to school.</p>
+      </div>
+      <button type="button" onclick="toggleModal('dayModal', true)" class="<?= UI_BTN_FOREST ?>">+ Add interview day</button>
+    </div>
+    <?php if (!$windows): ?>
+      <p class="text-sm text-gray-500 border border-dashed border-gray-300 rounded-xl p-6 text-center">No interview days yet. Add one to start booking applicants.</p>
+    <?php else: ?>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <?php foreach ($windows as $w):
+            $past = $w['iw_date'] < $today;
+            $full = $w['iw_capacity'] !== null && (int) $w['booked'] >= (int) $w['iw_capacity'];
+            $pct = $w['iw_capacity'] ? min(100, round(100 * (int) $w['booked'] / (int) $w['iw_capacity'])) : 0;
+        ?>
+          <div class="rounded-xl border border-gray-200 p-4 flex gap-4 <?= $past ? 'opacity-60' : '' ?>">
+            <div class="w-14 shrink-0 text-center rounded-lg bg-blue-50 text-primary py-2">
+              <p class="text-[11px] font-bold uppercase"><?= htmlspecialchars(date('M', strtotime($w['iw_date']))) ?></p>
+              <p class="text-xl font-bold leading-none"><?= htmlspecialchars(date('j', strtotime($w['iw_date']))) ?></p>
+              <p class="text-[11px] text-gray-500 mt-1"><?= htmlspecialchars(date('D', strtotime($w['iw_date']))) ?></p>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold text-gray-900"><?= htmlspecialchars(date('g:i A', strtotime($w['iw_start'])) . ' – ' . date('g:i A', strtotime($w['iw_end']))) ?></p>
+              <p class="text-xs text-gray-500 truncate"><?= htmlspecialchars($w['iw_venue']) ?></p>
+              <p class="text-xs text-gray-600 mt-2"><?= (int) $w['booked'] ?> booked<?= $w['iw_capacity'] !== null ? ' of ' . (int) $w['iw_capacity'] : '' ?>
+                <?= $past ? ui_badge('gray', 'Past') : ($full ? ui_badge('red', 'Full') : '') ?></p>
+              <?php if ($w['iw_capacity'] !== null): ?><div class="h-1.5 bg-gray-100 rounded-full mt-1.5"><div class="h-1.5 rounded-full bg-primary" style="width: <?= $pct ?>%"></div></div><?php endif; ?>
+              <?php if ((int) $w['booked'] === 0): ?>
+                <form method="POST" onsubmit="return confirm('Remove this interview day?');" class="mt-2">
+                  <input type="hidden" name="action" value="delete_window"><input type="hidden" name="window_id" value="<?= (int) $w['iw_id'] ?>"><input type="hidden" name="tab" value="<?= $tab ?>">
+                  <button class="text-xs text-status-red-text hover:underline">Remove</button>
+                </form>
+              <?php endif; ?>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <!-- Step 2: applicants -->
+  <div class="<?= UI_CARD ?> overflow-hidden">
+    <div class="p-6 pb-4">
+      <h2 class="text-lg font-bold text-gray-900">2. Applicants</h2>
+      <p class="text-sm text-gray-500 mb-4">Only applications already submitted by the family appear here.</p>
+      <div class="flex flex-wrap gap-2">
+        <?php foreach ($tabs as $k => $label): ?>
+          <a href="?tab=<?= $k ?>" class="<?= $tab === $k ? UI_BTN_PRIMARY_SM : UI_BTN_NEUTRAL_SM ?>"><?= $label ?> (<?= $counts[$k] ?>)</a>
+        <?php endforeach; ?>
+      </div>
     </div>
 
-    <form method="POST" class="<?= UI_CARD_BODY ?>">
-      <h2 class="<?= UI_H2 ?>">Add Interview Day</h2>
-      <input type="hidden" name="action" value="add_window"><input type="hidden" name="tab" value="<?= $tab ?>">
-      <div class="space-y-3">
-        <div><label class="<?= UI_LABEL ?>">Date</label><input type="date" name="date" required min="<?= date('Y-m-d') ?>" class="<?= $inputCls ?>"></div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="<?= UI_LABEL ?>">From</label><input type="time" name="start" value="08:00" required class="<?= $inputCls ?>"></div>
-          <div><label class="<?= UI_LABEL ?>">To</label><input type="time" name="end" value="11:00" required class="<?= $inputCls ?>"></div>
-        </div>
-        <div><label class="<?= UI_LABEL ?>">Venue</label><input type="text" name="venue" maxlength="150" required placeholder="e.g. Guidance Office" class="<?= $inputCls ?>"></div>
-        <div><label class="<?= UI_LABEL ?>">Max applicants <span class="text-gray-400">(optional)</span></label><input type="number" name="capacity" min="1" class="<?= $inputCls ?>"></div>
-        <div><label class="<?= UI_LABEL ?>">Note to parents <span class="text-gray-400">(optional)</span></label><input type="text" name="note" maxlength="255" placeholder="e.g. Bring a valid ID" class="<?= $inputCls ?>"></div>
-        <button class="<?= UI_BTN_PRIMARY ?> w-full">Add day</button>
-      </div>
-    </form>
-  </div>
-
-  <div class="flex flex-wrap gap-2 mb-4">
-    <?php foreach ($tabs as $k => $label): ?>
-      <a href="?tab=<?= $k ?>" class="<?= $tab === $k ? UI_BTN_PRIMARY : UI_BTN_NEUTRAL ?>"><?= $label ?> (<?= $counts[$k] ?>)</a>
-    <?php endforeach; ?>
-  </div>
-
-  <?php if (!$rows): ?>
-    <div class="<?= UI_EMPTY ?>"><p class="text-sm text-gray-500">No applicants in this list.</p></div>
-  <?php elseif ($tab === 'pending'): ?>
-    <form method="POST" class="<?= UI_CARD ?>">
-      <input type="hidden" name="action" value="schedule"><input type="hidden" name="tab" value="pending">
-      <div class="p-4 border-b border-gray-100 flex flex-wrap items-end gap-3">
-        <div class="min-w-[240px]">
-          <label class="<?= UI_LABEL ?>">Schedule ticked applicants into</label>
-          <select name="window_id" required class="<?= $inputCls ?>">
-            <option value="">Select an interview day</option>
-            <?php foreach ($openWindows as $w): ?><option value="<?= (int) $w['iw_id'] ?>"><?= htmlspecialchars(format_interview_when($w) . ' — ' . $w['iw_venue']) ?></option><?php endforeach; ?>
-          </select>
-        </div>
-        <button class="<?= UI_BTN_PRIMARY ?>">Schedule applicants</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead><tr class="<?= UI_THEAD_ROW ?>"><th class="<?= UI_TH ?> w-10"><input type="checkbox" onclick="document.querySelectorAll('.pick').forEach(c=>c.checked=this.checked)"></th><th class="<?= UI_TH ?>">Student</th><th class="<?= UI_TH ?>">Grade</th><th class="<?= UI_TH ?>">Intended course</th><th class="<?= UI_TH ?>">Application</th><th class="<?= UI_TH ?>"></th></tr></thead>
-          <tbody class="divide-y divide-gray-100">
-          <?php foreach ($rows as $r): ?>
-            <tr>
-              <td class="<?= UI_TD ?>"><input type="checkbox" class="pick" name="enrollment_ids[]" value="<?= (int) $r['enrollment_id'] ?>"></td>
-              <td class="<?= UI_TD ?> font-medium text-gray-900"><?= htmlspecialchars($r['student_last_name'] . ', ' . $r['student_first_name']) ?></td>
-              <td class="<?= UI_TD ?>"><?= htmlspecialchars($r['enrollment_grade_level']) ?></td>
-              <td class="<?= UI_TD ?>"><?= htmlspecialchars($r['enrollment_intended_course'] ?? '—') ?></td>
-              <td class="<?= UI_TD ?>"><?= ui_badge($r['enrollment_status'] === 'approved' ? 'green' : 'amber', $r['enrollment_status'] === 'approved' ? 'Approved' : 'Under review') ?></td>
-              <td class="<?= UI_TD ?> text-right"><button type="button" class="<?= UI_BTN_OUTLINE_SM ?>" onclick='openResult(<?= json_encode(['id' => (int) $r['enrollment_id'], 'name' => $r['student_first_name'] . ' ' . $r['student_last_name'], 'course' => $r['enrollment_intended_course'], 'cluster' => $r['enrollment_strand'], 'notes' => $r['enrollment_interview_notes']], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) ?>)'>Walk-in result</button></td>
-            </tr>
-          <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    </form>
-  <?php else: ?>
-    <div class="<?= UI_CARD ?> overflow-x-auto">
+    <?php if (!$rows): ?>
+      <p class="text-sm text-gray-500 text-center py-10 border-t border-gray-200">
+        <?= ['pending' => 'Nobody is waiting for a schedule.', 'scheduled' => 'No scheduled interviews yet.', 'completed' => 'No completed interviews yet.'][$tab] ?>
+      </p>
+    <?php else: ?>
+    <div class="overflow-x-auto border-t border-gray-200">
       <table class="w-full text-sm">
-        <thead><tr class="<?= UI_THEAD_ROW ?>"><th class="<?= UI_TH ?>">Student</th><th class="<?= UI_TH ?>">Grade</th><th class="<?= UI_TH ?>">Intended course</th><th class="<?= UI_TH ?>"><?= $tab === 'scheduled' ? 'Interview' : 'Cluster' ?></th><th class="<?= UI_TH ?>"></th></tr></thead>
+        <thead class="bg-gray-50 border-b border-gray-200"><tr class="<?= UI_THEAD_ROW ?>">
+          <th class="<?= UI_TH ?>">Student</th>
+          <th class="<?= UI_TH ?>">Intended course</th>
+          <th class="<?= UI_TH ?>"><?= $tab === 'pending' ? 'Book into' : ($tab === 'scheduled' ? 'Interview' : 'Cluster') ?></th>
+          <th class="<?= UI_TH ?> text-right">Action</th>
+        </tr></thead>
         <tbody class="divide-y divide-gray-100">
         <?php foreach ($rows as $r): ?>
-          <tr>
-            <td class="<?= UI_TD ?> font-medium text-gray-900"><?= htmlspecialchars($r['student_last_name'] . ', ' . $r['student_first_name']) ?></td>
-            <td class="<?= UI_TD ?>"><?= htmlspecialchars($r['enrollment_grade_level']) ?></td>
-            <td class="<?= UI_TD ?>"><?= htmlspecialchars($r['enrollment_intended_course'] ?? '—') ?></td>
+          <tr class="hover:bg-gray-50 align-top">
             <td class="<?= UI_TD ?>">
-              <?php if ($tab === 'scheduled'): ?>
-                <?= htmlspecialchars(format_interview_when($r)) ?><br><span class="text-xs text-gray-500"><?= htmlspecialchars($r['iw_venue']) ?></span>
-              <?php else: ?>
+              <p class="font-medium text-gray-900"><?= htmlspecialchars($r['student_last_name'] . ', ' . $r['student_first_name']) ?></p>
+              <p class="text-xs text-gray-500"><?= htmlspecialchars($r['enrollment_grade_level']) ?> · <?= $r['enrollment_status'] === 'approved' ? 'Application approved' : 'Application under review' ?></p>
+            </td>
+            <td class="<?= UI_TD ?> text-gray-700"><?= htmlspecialchars($r['enrollment_intended_course'] ?? '—') ?></td>
+            <td class="<?= UI_TD ?>">
+              <?php if ($tab === 'completed'): ?>
                 <?= ui_badge('green', (string) $r['enrollment_strand']) ?>
                 <?php if (!empty($r['enrollment_interview_notes'])): ?><p class="text-xs text-gray-500 mt-1 max-w-xs"><?= htmlspecialchars($r['enrollment_interview_notes']) ?></p><?php endif; ?>
+              <?php else: ?>
+                <form method="POST" class="flex items-center gap-2 flex-wrap">
+                  <input type="hidden" name="action" value="schedule"><input type="hidden" name="tab" value="<?= $tab ?>">
+                  <input type="hidden" name="enrollment_ids[]" value="<?= (int) $r['enrollment_id'] ?>">
+                  <select name="window_id" required class="<?= UI_INPUT ?> max-w-[260px]">
+                    <option value=""><?= $tab === 'pending' ? 'Choose a day…' : htmlspecialchars(format_interview_when($r)) . ' (change…)' ?></option>
+                    <?php foreach ($openWindows as $w): ?>
+                      <option value="<?= (int) $w['iw_id'] ?>"><?= htmlspecialchars(date('D, M j', strtotime($w['iw_date'])) . ' · ' . date('g:i A', strtotime($w['iw_start'])) . ' · ' . $w['iw_venue']) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                  <button class="<?= UI_BTN_NEUTRAL_SM ?>"><?= $tab === 'pending' ? 'Book' : 'Move' ?></button>
+                </form>
+                <?php if ($tab === 'scheduled'): ?><p class="text-xs text-gray-500 mt-1"><?= htmlspecialchars($r['iw_venue']) ?></p><?php endif; ?>
               <?php endif; ?>
             </td>
             <td class="<?= UI_TD ?> text-right whitespace-nowrap">
-              <button type="button" class="<?= $tab === 'scheduled' ? UI_BTN_PRIMARY_SM : UI_BTN_OUTLINE_SM ?>" onclick='openResult(<?= json_encode(['id' => (int) $r['enrollment_id'], 'name' => $r['student_first_name'] . ' ' . $r['student_last_name'], 'course' => $r['enrollment_intended_course'], 'cluster' => $r['enrollment_strand'], 'notes' => $r['enrollment_interview_notes']], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) ?>)'><?= $tab === 'scheduled' ? 'Record result' : 'Edit result' ?></button>
+              <button type="button" class="<?= $tab === 'scheduled' ? UI_BTN_PRIMARY_SM : UI_BTN_OUTLINE_SM ?>" onclick='openResult(<?= applicant_json($r) ?>)'><?= $tab === 'scheduled' ? 'Record result' : ($tab === 'completed' ? 'Edit result' : 'Walk-in result') ?></button>
               <?php if ($tab === 'scheduled'): ?>
-              <form method="POST" class="inline" onsubmit="return confirm('Remove this booking so it can be rescheduled?');">
+              <form method="POST" class="inline" onsubmit="return confirm('Remove this booking?');">
                 <input type="hidden" name="action" value="unschedule"><input type="hidden" name="enrollment_id" value="<?= (int) $r['enrollment_id'] ?>">
-                <button class="<?= UI_BTN_NEUTRAL_SM ?>">Reschedule</button>
+                <button class="<?= UI_BTN_NEUTRAL_SM ?>">Unbook</button>
               </form>
               <?php endif; ?>
             </td>
@@ -314,20 +322,22 @@ ob_start();
         </tbody>
       </table>
     </div>
-  <?php endif; ?>
+    <?php endif; ?>
+  </div>
 
   <?php if ($emails): ?>
-  <div class="<?= UI_CARD_BODY ?> mt-6">
-    <h2 class="<?= UI_H2 ?>">Recent Emails</h2>
-    <div class="overflow-x-auto">
+  <div class="<?= UI_CARD ?> mt-6 overflow-hidden">
+    <div class="p-6 pb-4"><h2 class="text-lg font-bold text-gray-900">Notification log</h2>
+      <p class="text-sm text-gray-500"><?= MAIL_ENABLED ? 'Emails sent to parents.' : 'Email sending is switched off for now. Messages are only logged here; parents see the schedule under Assessment in their account.' ?></p></div>
+    <div class="overflow-x-auto border-t border-gray-200">
       <table class="w-full text-sm">
-        <thead><tr class="<?= UI_THEAD_ROW ?>"><th class="<?= UI_TH ?>">To</th><th class="<?= UI_TH ?>">Subject</th><th class="<?= UI_TH ?>">Mail server</th><th class="<?= UI_TH ?>">When</th></tr></thead>
+        <thead class="bg-gray-50 border-b border-gray-200"><tr class="<?= UI_THEAD_ROW ?>"><th class="<?= UI_TH ?>">To</th><th class="<?= UI_TH ?>">Subject</th><th class="<?= UI_TH ?>">Status</th><th class="<?= UI_TH ?>">When</th></tr></thead>
         <tbody class="divide-y divide-gray-100">
         <?php foreach ($emails as $m): ?>
-          <tr>
-            <td class="<?= UI_TD ?>"><?= htmlspecialchars($m['email_to']) ?></td>
-            <td class="<?= UI_TD ?>"><?= htmlspecialchars($m['email_subject']) ?></td>
-            <td class="<?= UI_TD ?>"><?= $m['email_sent'] ? ui_badge('green', 'Accepted') : ui_badge('gray', MAIL_ENABLED ? 'Not delivered' : 'Logged only') ?></td>
+          <tr class="hover:bg-gray-50">
+            <td class="<?= UI_TD ?> text-gray-700"><?= htmlspecialchars($m['email_to']) ?></td>
+            <td class="<?= UI_TD ?> text-gray-700"><?= htmlspecialchars($m['email_subject']) ?></td>
+            <td class="<?= UI_TD ?>"><?= $m['email_sent'] ? ui_badge('green', 'Sent') : ui_badge('gray', MAIL_ENABLED ? 'Not delivered' : 'Logged only') ?></td>
             <td class="<?= UI_TD ?> text-gray-500"><?= htmlspecialchars(date('M j, g:i A', strtotime($m['email_created_at']))) ?></td>
           </tr>
         <?php endforeach; ?>
@@ -338,9 +348,32 @@ ob_start();
   <?php endif; ?>
 </div>
 
+<!-- Add interview day -->
+<div id="dayModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center z-50 p-4 overflow-y-auto">
+  <form method="POST" class="bg-white rounded-xl w-full max-w-md p-6 my-8">
+    <h3 class="text-lg font-bold text-gray-900 mb-4">Add interview day</h3>
+    <input type="hidden" name="action" value="add_window"><input type="hidden" name="tab" value="<?= $tab ?>">
+    <div class="space-y-4 mb-5">
+      <div><label class="<?= UI_LABEL ?>">Date</label><input type="date" name="date" required min="<?= date('Y-m-d') ?>" class="<?= $inputCls ?>"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="<?= UI_LABEL ?>">From</label><input type="time" name="start" value="08:00" required class="<?= $inputCls ?>"></div>
+        <div><label class="<?= UI_LABEL ?>">To</label><input type="time" name="end" value="11:00" required class="<?= $inputCls ?>"></div>
+      </div>
+      <div><label class="<?= UI_LABEL ?>">Venue</label><input type="text" name="venue" maxlength="150" required placeholder="e.g. Guidance Office" class="<?= $inputCls ?>"></div>
+      <div><label class="<?= UI_LABEL ?>">Max applicants <span class="text-gray-400">(optional)</span></label><input type="number" name="capacity" min="1" class="<?= $inputCls ?>"></div>
+      <div><label class="<?= UI_LABEL ?>">Note to parents <span class="text-gray-400">(optional)</span></label><input type="text" name="note" maxlength="255" placeholder="e.g. Bring a valid ID" class="<?= $inputCls ?>"></div>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" onclick="toggleModal('dayModal', false)" class="<?= UI_BTN_NEUTRAL ?>">Cancel</button>
+      <button class="<?= UI_BTN_FOREST ?>">Add day</button>
+    </div>
+  </form>
+</div>
+
+<!-- Record result -->
 <div id="resModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center z-50 p-4 overflow-y-auto">
   <form method="POST" class="bg-white rounded-xl w-full max-w-md p-6 my-8">
-    <h3 class="text-lg font-bold text-gray-900 mb-1">Interview Result</h3>
+    <h3 class="text-lg font-bold text-gray-900 mb-1">Interview result</h3>
     <p id="resName" class="text-sm text-gray-500 mb-4"></p>
     <input type="hidden" name="action" value="record_result"><input type="hidden" name="tab" value="<?= $tab ?>">
     <input type="hidden" name="enrollment_id" id="resId">
@@ -359,24 +392,23 @@ ob_start();
       </div>
     </div>
     <div class="flex justify-end gap-2">
-      <button type="button" onclick="closeResult()" class="<?= UI_BTN_NEUTRAL ?>">Cancel</button>
+      <button type="button" onclick="toggleModal('resModal', false)" class="<?= UI_BTN_NEUTRAL ?>">Cancel</button>
       <button class="<?= UI_BTN_PRIMARY ?>">Save result</button>
     </div>
   </form>
 </div>
 <script>
+  function toggleModal(id, show) {
+    var m = document.getElementById(id);
+    m.classList.toggle('hidden', !show); m.classList.toggle('flex', show);
+  }
   function openResult(r) {
     document.getElementById('resId').value = r.id;
     document.getElementById('resName').textContent = r.name;
     document.getElementById('resCourse').textContent = r.course || '—';
     document.getElementById('resCluster').value = r.cluster || '';
     document.getElementById('resNotes').value = r.notes || '';
-    var m = document.getElementById('resModal');
-    m.classList.remove('hidden'); m.classList.add('flex');
-  }
-  function closeResult() {
-    var m = document.getElementById('resModal');
-    m.classList.add('hidden'); m.classList.remove('flex');
+    toggleModal('resModal', true);
   }
 </script>
 <?php

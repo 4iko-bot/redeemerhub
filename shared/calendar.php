@@ -78,7 +78,7 @@ foreach ($events as $e) {
 ob_start();
 ?>
 
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Academic Calendar', 'S.Y. ' . $viewYear . '-' . ($viewYear + 1) . ' · Stay updated with school events and important dates.') ?>
   <div class="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
     <!-- Calendar Card -->

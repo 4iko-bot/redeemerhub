@@ -82,7 +82,7 @@ $statusStyles = [
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <!--HEADER CARD-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6">
     <div class="flex items-start justify-between gap-4 flex-wrap">

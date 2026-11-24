@@ -65,7 +65,7 @@ function val($v) {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <!--ACCOUNT HEADER (the logged-in parent/student)-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-center justify-between gap-4 flex-wrap">
     <div>

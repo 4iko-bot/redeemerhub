@@ -5,6 +5,8 @@ require_once __DIR__ . '/../includes/db.php';
 
 $staffRoles = ['admissions', 'treasury', 'registrar', 'faculty', 'principal', 'ict_head', 'guidance'];
 $isStaff = in_array($loggedInUserRole, $staffRoles, true);
+// Admissions can read announcements but not post, edit, pin or delete them.
+$canManage = $isStaff && $loggedInUserRole !== 'admissions';
 
 $categories = ['Enrollment', 'Scholarship', 'Finance', 'General'];
 $categoryStyles = [
@@ -17,7 +19,7 @@ $categoryStyles = [
 $message = '';
 
 //HANDLE CREATE / UPDATE / DELETE / PIN — STAFF ONLY =====
-if ($isStaff && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($canManage && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'save') {
@@ -83,9 +85,9 @@ $announcements = $stmt->fetchAll();
 ob_start();
 ?>
 
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Announcements', 'Stay updated with school news and important notices',
-      $isStaff ? '<button type="button" onclick="openAnnounceModal()" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">+ New Announcement</button>' : '') ?>
+      $canManage ? '<button type="button" onclick="openAnnounceModal()" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors shrink-0">+ New Announcement</button>' : '') ?>
 
   <?php if ($message): ?>
     <?= ui_alert('success', htmlspecialchars($message)) ?>
@@ -123,7 +125,7 @@ ob_start();
                   <?php if ($a['announce_pinned']): ?>
                     <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-status-amber-bg text-status-amber-text">Pinned</span>
                   <?php endif; ?>
-                  <?php if ($isStaff): ?>
+                  <?php if ($canManage): ?>
                     <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-gray-100 text-gray-600">
                       <?= htmlspecialchars(strtoupper($a['announce_audience'])) ?>
                     </span>
@@ -138,7 +140,7 @@ ob_start();
               </p>
               <p class="text-sm text-gray-600 mb-3"><?= nl2br(htmlspecialchars($a['announce_body'])) ?></p>
 
-              <?php if ($isStaff): ?>
+              <?php if ($canManage): ?>
                 <div class="flex items-center gap-2 pt-2 border-t border-gray-100">
                   <button type="button"
                     onclick='openAnnounceModal(<?= json_encode([
@@ -176,7 +178,7 @@ ob_start();
   <?php endif; ?>
 </div>
 
-<?php if ($isStaff): ?>
+<?php if ($canManage): ?>
 <!--CREATE/EDIT MODAL — STAFF ONLY-->
 <div id="announceModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
   <div class="bg-white rounded-xl w-full max-w-lg p-6 my-8">

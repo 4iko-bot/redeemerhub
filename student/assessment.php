@@ -64,7 +64,11 @@ ob_start();
   </div>
 
   <?php if (!$submitted): ?>
-    <?= ui_alert('info', '<span class="font-semibold">Finish the Registration Form first.</span> Your assessment starts once the form and the required documents are submitted.', '<a href="enrollment.php' . ($studentId === null ? '?new=1' : '') . '" class="' . UI_BTN_PRIMARY . '">Open Registration Form</a>') ?>
+    <?php if ($enrollment): ?>
+      <?= ui_alert('info', '<span class="font-semibold">Submit your application first.</span> Your assessment starts once the registration form and all required documents are submitted.', '<a href="requirements.php" class="' . UI_BTN_PRIMARY . '">Go to Requirements</a>') ?>
+    <?php else: ?>
+      <?= ui_alert('info', '<span class="font-semibold">Start with the Registration Form.</span> Your assessment starts once the form and the required documents are submitted.', '<a href="enrollment.php' . ($studentId === null ? '?new=1' : '') . '" class="' . UI_BTN_PRIMARY . '">Open Registration Form</a>') ?>
+    <?php endif; ?>
   <?php else: ?>
 
   <div class="<?= UI_CARD_BODY ?> mb-6">

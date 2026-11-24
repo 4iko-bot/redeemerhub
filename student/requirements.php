@@ -86,6 +86,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $docType = $_POST['doc_type'] ?? '';
 
+    // Final step: the family submits the application (form + all required documents) to Admissions.
+    if ($action === 'submit_application') {
+        if (!in_array($enrollment['enrollment_status'], ['draft', 'rejected'], true)) {
+            header('Location: requirements.php');
+            exit;
+        }
+        require_once __DIR__ . '/../includes/school_year.php';
+        if ($enrollment['enrollment_status'] === 'draft' && !is_enrollment_open($currentSy)) {
+            header('Location: requirements.php?error=closed');
+            exit;
+        }
+        $have = $pdo->prepare("SELECT doc_type FROM required_documents WHERE doc_enrollment_id = ? AND doc_status = 'uploaded'");
+        $have->execute([$enrollment['enrollment_id']]);
+        $missing = array_diff(ENROLLMENT_REQUIRED_DOC_TYPES, $have->fetchAll(PDO::FETCH_COLUMN));
+        if ($missing) {
+            header('Location: requirements.php?error=incomplete');
+            exit;
+        }
+        $pdo->prepare('UPDATE enrollments SET enrollment_status = "submitted", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL, enrollment_review_reason = NULL, enrollment_review_note = NULL WHERE enrollment_id = ?')
+            ->execute([$enrollment['enrollment_id']]);
+        header('Location: requirements.php?submitted=1');
+        exit;
+    }
+
     if (!array_key_exists($docType, $docConfig)) {
         header('Location: requirements.php?error=invalid_type');
         exit;
@@ -160,7 +184,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $delete->execute([$existingRow['doc_id']]);
         }
 
-        revertApprovalIfNeeded($pdo, $enrollment['enrollment_id']);
+        // Taking a required document away after submitting/approval means the application is incomplete again.
+        if (in_array($docType, ENROLLMENT_REQUIRED_DOC_TYPES, true)) {
+            $pdo->prepare('UPDATE enrollments SET enrollment_status = "draft", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL WHERE enrollment_id = ? AND enrollment_status IN ("submitted","approved")')
+                ->execute([$enrollment['enrollment_id']]);
+        } else {
+            revertApprovalIfNeeded($pdo, $enrollment['enrollment_id']);
+        }
 
         header('Location: requirements.php?removed=1');
         exit;
@@ -170,7 +200,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$registrationComplete = $enrollment && in_array($enrollment['enrollment_status'], ['submitted', 'approved'], true);
+$registrationComplete = (bool) $enrollment; // form saved (as draft or later) unlocks uploads
+$appStatus = $enrollment['enrollment_status'] ?? null;
 
 //THIS CHILD'S UPLOADED DOCS FOR THIS ENROLLMENT =====
 $uploadedByType = [];
@@ -215,7 +246,7 @@ function getStatusLabel(string $status): string {
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Requirements', 'Upload clear scans or photos of the required documents. Accepted formats: PDF, JPG, PNG.') ?>
 
   <?php if (isset($_GET['uploaded'])): ?>
@@ -226,6 +257,10 @@ ob_start();
     <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
       Document removed.
     </div>
+  <?php elseif (isset($_GET['submitted'])): ?>
+    <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm">
+      Application submitted. The Admissions office will review it.
+    </div>
   <?php elseif (isset($_GET['error'])): ?>
     <div class="bg-status-red-bg text-status-red-text rounded-xl px-4 py-3 mb-6 text-sm">
       <?php
@@ -234,6 +269,8 @@ ob_start();
           'upload_failed' => 'Upload failed. Please try again.',
           'too_large' => 'File is too large. Maximum size is 5MB.',
           'bad_type' => 'Invalid file type. Only PDF, JPG, and PNG are accepted.',
+          'closed' => 'Enrollment is currently closed, so new applications can\'t be submitted right now.',
+          'incomplete' => 'Please upload all required documents before submitting.',
           'no_registration' => 'Please save the Registration Form first — uploads unlock once that\'s done.',
         ];
         echo htmlspecialchars($errorMessages[$_GET['error']] ?? 'Something went wrong. Please try again.');
@@ -334,6 +371,34 @@ ob_start();
       <?php endforeach; ?>
     </div>
   </div>
+
+  <?php
+    $requiredDone = 0;
+    foreach (ENROLLMENT_REQUIRED_DOC_TYPES as $t) { if (($uploadedByType[$t]['doc_status'] ?? '') === 'uploaded') $requiredDone++; }
+    $requiredTotal = count(ENROLLMENT_REQUIRED_DOC_TYPES);
+    $canSubmit = $enrollment && in_array($appStatus, ['draft', 'rejected'], true) && $requiredDone === $requiredTotal;
+  ?>
+  <?php if ($enrollment): ?>
+  <div class="<?= UI_CARD_BODY ?> mt-6">
+    <h2 class="<?= UI_H2 ?>">Submit Application</h2>
+    <?php if ($appStatus === 'submitted'): ?>
+      <?= ui_alert('info', '<span class="font-semibold">Submitted.</span> The Admissions office is reviewing your form and documents. Replacing or removing a required document will send the application back to draft.') ?>
+    <?php elseif ($appStatus === 'approved'): ?>
+      <?= ui_alert('success', '<span class="font-semibold">Approved by Admissions.</span> Continue on the Assessment page.', '<a href="assessment.php" class="' . UI_BTN_PRIMARY . '">Go to Assessment</a>') ?>
+    <?php else: ?>
+      <p class="text-sm text-gray-600 mb-4">
+        <?= $appStatus === 'rejected' ? 'Admissions returned your application. Fix the form or documents, then submit again.' : 'Admissions only sees your application after you submit it. It must have the saved registration form and every required document.' ?>
+      </p>
+      <div class="flex items-center gap-4 flex-wrap">
+        <form method="post" action="requirements.php" onsubmit="return confirm('Submit this application to Admissions?');">
+          <input type="hidden" name="action" value="submit_application">
+          <button type="submit" <?= $canSubmit ? '' : 'disabled' ?> class="<?= $canSubmit ? UI_BTN_FOREST : 'bg-gray-100 text-gray-400 font-medium text-sm px-4 py-2 rounded-lg cursor-not-allowed' ?>"><?= $appStatus === 'rejected' ? 'Resubmit Application' : 'Submit Application' ?></button>
+        </form>
+        <p class="text-sm text-gray-500"><?= $requiredDone ?> of <?= $requiredTotal ?> required documents uploaded<?= $canSubmit ? ' — ready to submit' : '' ?></p>
+      </div>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
 </div>
 <?php
 $pageContent = ob_get_clean();

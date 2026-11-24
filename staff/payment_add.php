@@ -93,7 +93,7 @@ $inputClass = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-g
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <?= ui_header('Record Payment', 'Enter an on-site payment (cash, check or over-the-counter) for an approved application. It is saved as verified.', '<a href="payment_transactions.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">← Back to Transactions</a>') ?>
 
   <?= ui_alert_list('error', $errors) ?>

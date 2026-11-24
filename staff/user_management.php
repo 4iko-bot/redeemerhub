@@ -367,7 +367,7 @@ $sortableTh = function (string $key, string $label) use ($sortKey, $sortDir, $so
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
+<div class="<?= UI_PAGE ?>">
   <!--HEADER CARD-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
     <div>
@@ -471,7 +471,7 @@ ob_start();
           <?php foreach ($staffList as $s): ?>
             <tr class="hover:bg-gray-50 <?= $s['staff_is_active'] ? '' : 'opacity-50' ?>">
               <td class="px-5 py-3 text-gray-600"><?= $s['staff_emp_no'] ? htmlspecialchars($s['staff_emp_no']) : '—' ?></td>
-              <td class="px-5 py-3 text-gray-900 font-medium"><?= htmlspecialchars($s['staff_first_name'] . ' ' . $s['staff_last_name']) ?></td>
+              <td class="px-5 py-3 text-gray-900 font-medium"><a href="employee_view.php?id=<?= (int) $s['staff_id'] ?>" class="hover:text-primary hover:underline"><?= htmlspecialchars($s['staff_first_name'] . ' ' . $s['staff_last_name']) ?></a><?php if (!empty($s['staff_position'])): ?><br><span class="text-xs font-normal text-gray-400"><?= htmlspecialchars($s['staff_position']) ?></span><?php endif; ?></td>
               <td class="px-5 py-3 text-gray-600"><?= htmlspecialchars($s['staff_email']) ?><?php if ($s['staff_phone']): ?><br><span class="text-xs text-gray-400"><?= htmlspecialchars($s['staff_phone']) ?></span><?php endif; ?></td>
               <td class="px-5 py-3">
                 <form method="POST" class="inline-flex items-center gap-1.5">
@@ -492,6 +492,7 @@ ob_start();
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y', strtotime($s['staff_created_at']))) ?></td>
               <td class="px-5 py-3">
                 <div class="flex items-center justify-end gap-2">
+                  <a href="employee_view.php?id=<?= (int) $s['staff_id'] ?>" class="bg-primary hover:bg-primary-hover text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors">Profile</a>
                   <button type="button" onclick='openEditEmployee(<?= htmlspecialchars(json_encode(['id' => (int) $s['staff_id'], 'first' => $s['staff_first_name'], 'last' => $s['staff_last_name'], 'email' => $s['staff_email'], 'emp' => $s['staff_emp_no'], 'phone' => $s['staff_phone']]), ENT_QUOTES) ?>)' class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Edit</button>
                   <button type="button" onclick="openResetPassword(<?= (int) $s['staff_id'] ?>, <?= htmlspecialchars(json_encode($s['staff_first_name'] . ' ' . $s['staff_last_name']), ENT_QUOTES) ?>)" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Reset password</button>
                   <?php if ($s['staff_id'] != $loggedInUserId): ?>

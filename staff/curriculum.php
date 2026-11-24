@@ -126,195 +126,169 @@ $inputCls = 'border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 b
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <?= ui_header('Curriculum', 'Manage the subject list, then choose which subjects each grade level (and SHS strand) takes. Students see these on their Certificate of Registration.') ?>
+<?php
+  $gradeRows = get_grade_level_rows();
+  $byGroup = [];
+  foreach ($gradeRows as $gr) $byGroup[$gr['gl_group']][] = $gr;
+  $groupLabels = ['Kindergarten' => 'Kindergarten', 'Elementary' => 'Elementary', 'Junior High' => 'Junior High', 'Senior High' => 'Senior High'];
+  $activeSubjects = array_values(array_filter($subjects, function ($x) { return $x['subject_is_active']; }));
+  $title = $grade . ($strand !== '' ? ' · ' . $strand : '');
+?>
+<div class="<?= UI_PAGE ?>">
+  <?= ui_header('Curriculum', 'Build the subject list once, then choose which subjects each grade level (and Senior High cluster) takes. Students see these on their Certificate of Registration.') ?>
 
   <?php if ($message): ?><?= ui_alert('success', htmlspecialchars($message)) ?><?php endif; ?>
   <?php if ($errors): ?><?= ui_alert_list('error', $errors) ?><?php endif; ?>
 
-  <div class="grid lg:grid-cols-2 gap-6">
-    <!-- Subjects -->
-    <div class="<?= UI_CARD ?> overflow-hidden self-start">
-      <div class="p-6 border-b border-gray-200">
-        <h2 class="<?= UI_H2 ?>">Subjects</h2>
-        <form method="POST" class="flex gap-2">
-          <input type="hidden" name="action" value="add_subject">
-          <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>">
-          <input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-          <input type="text" name="subject_name" maxlength="100" placeholder="New subject name" required class="<?= $inputCls ?> flex-1">
-          <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">+ Add</button>
-        </form>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="bg-gray-50 border-b border-gray-200">
-            <tr class="text-left text-xs font-semibold text-gray-500">
-              <th class="px-5 py-3">Subject</th><th class="px-5 py-3">Used in</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            <?php if (!$subjects): ?>
-              <tr><td colspan="4" class="px-5 py-8 text-center text-gray-500">No subjects yet.</td></tr>
-            <?php endif; ?>
-            <?php foreach ($subjects as $s): ?>
-              <tr class="<?= $s['subject_is_active'] ? '' : 'opacity-60' ?>">
-                <td class="px-5 py-3 font-medium text-gray-900"><?= htmlspecialchars($s['subject_name']) ?></td>
-                <td class="px-5 py-3 text-gray-600"><?= (int) $s['used_in'] ?> grade<?= (int) $s['used_in'] === 1 ? '' : 's' ?></td>
-                <td class="px-5 py-3"><span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $s['subject_is_active'] ? 'bg-status-green-bg text-status-green-text' : 'bg-gray-100 text-gray-600' ?>"><?= $s['subject_is_active'] ? 'ACTIVE' : 'INACTIVE' ?></span></td>
-                <td class="px-5 py-3">
-                  <div class="flex items-center justify-end gap-2">
-                    <button type="button" onclick='renameSubject(<?= (int) $s['subject_id'] ?>, <?= htmlspecialchars(json_encode($s['subject_name']), ENT_QUOTES) ?>)' class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Rename</button>
-                    <form method="POST" class="inline">
-                      <input type="hidden" name="action" value="toggle_subject"><input type="hidden" name="subject_id" value="<?= (int) $s['subject_id'] ?>">
-                      <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-                      <button type="submit" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"><?= $s['subject_is_active'] ? 'Deactivate' : 'Activate' ?></button>
-                    </form>
-                    <form method="POST" class="inline" onsubmit="return confirm('Delete this subject? It will be removed from every grade level.');">
-                      <input type="hidden" name="action" value="delete_subject"><input type="hidden" name="subject_id" value="<?= (int) $s['subject_id'] ?>">
-                      <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-                      <button type="submit" class="border border-status-red-text text-status-red-text hover:bg-status-red-bg font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Delete</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Curriculum per grade -->
-    <div class="<?= UI_CARD ?> p-6 self-start">
-      <h2 class="<?= UI_H2 ?>">Subjects per grade level</h2>
-      <form method="GET" class="flex flex-wrap gap-3 items-end mb-5">
+  <!-- 1. Pick a grade level -->
+  <div class="<?= UI_CARD_BODY ?> mb-6">
+    <h2 class="text-lg font-bold text-gray-900 mb-4">Grade level</h2>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <?php foreach ($byGroup as $grp => $list): ?>
         <div>
-          <label class="block text-xs font-medium text-gray-600 mb-1">Grade level</label>
-          <select name="grade" id="gradeSel" class="<?= $inputCls ?>" onchange="this.form.submit()">
-            <?php foreach (get_grade_level_names() as $g): ?>
-              <option value="<?= htmlspecialchars($g) ?>" <?= $g === $grade ? 'selected' : '' ?>><?= htmlspecialchars($g) ?></option>
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2"><?= htmlspecialchars($groupLabels[$grp] ?? $grp) ?></p>
+          <div class="flex flex-wrap gap-2">
+            <?php foreach ($list as $gr): $on = $gr['gl_name'] === $grade; ?>
+              <a href="?grade=<?= urlencode($gr['gl_name']) ?>" class="<?= $on ? UI_BTN_PRIMARY_SM : UI_BTN_NEUTRAL_SM ?>"><?= htmlspecialchars($gr['gl_name']) ?></a>
             <?php endforeach; ?>
-          </select>
-        </div>
-        <?php if (grade_has_strand($grade)): ?>
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Strand</label>
-            <select name="strand" class="<?= $inputCls ?>" onchange="this.form.submit()">
-              <?php foreach (get_strand_names() as $st): ?>
-                <option value="<?= htmlspecialchars($st) ?>" <?= $st === $strand ? 'selected' : '' ?>><?= htmlspecialchars($st) ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-        <?php endif; ?>
-        <noscript><button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Go</button></noscript>
-      </form>
-
-      <form method="POST">
-        <input type="hidden" name="action" value="save_curriculum">
-        <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>">
-        <input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-        <?php $activeSubjects = array_filter($subjects, fn($s) => $s['subject_is_active']); ?>
-        <?php if (!$activeSubjects): ?>
-          <p class="text-sm text-gray-500 mb-4">Add at least one active subject first.</p>
-        <?php else: ?>
-          <div class="grid sm:grid-cols-2 gap-2 mb-5">
-            <?php foreach ($activeSubjects as $s): ?>
-              <label class="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 cursor-pointer hover:bg-gray-50">
-                <input type="checkbox" name="subjects[]" value="<?= (int) $s['subject_id'] ?>" <?= in_array((int) $s['subject_id'], $assigned, true) ? 'checked' : '' ?> class="rounded border-gray-300 text-primary focus:ring-primary">
-                <?= htmlspecialchars($s['subject_name']) ?>
-              </label>
-            <?php endforeach; ?>
-          </div>
-          <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Save subjects for <?= htmlspecialchars($grade) ?></button>
-        <?php endif; ?>
-      </form>
-
-      <form method="POST" class="mt-6 pt-5 border-t border-gray-200 flex flex-wrap gap-2 items-end" onsubmit="return confirm('Copy subjects into <?= htmlspecialchars($grade) ?>? Subjects already here are kept.');">
-        <input type="hidden" name="action" value="copy_curriculum">
-        <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>">
-        <input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-        <div>
-          <label class="block text-xs font-medium text-gray-600 mb-1">Copy subjects from</label>
-          <select name="from_grade" class="<?= $inputCls ?>">
-            <?php foreach (get_grade_level_names() as $g): if ($g === $grade) continue; ?>
-              <option value="<?= htmlspecialchars($g) ?>"><?= htmlspecialchars($g) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <?php if (grade_has_strand($grade)): ?>
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Strand</label>
-            <select name="from_strand" class="<?= $inputCls ?>">
-              <?php foreach (get_strand_names() as $st): ?><option value="<?= htmlspecialchars($st) ?>"><?= htmlspecialchars($st) ?></option><?php endforeach; ?>
-            </select>
-          </div>
-        <?php endif; ?>
-        <button type="submit" class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Copy</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Strands / tracks (Senior High) -->
-  <div class="<?= UI_CARD ?> p-6 mt-6">
-    <h2 class="<?= UI_H2 ?>">Senior High strands</h2>
-    <p class="text-sm text-gray-500 -mt-3 mb-4">These are the options parents pick for Grade 11–12 and that sections and curriculum use. Deactivate one to hide it from new applications.</p>
-    <form method="POST" class="flex gap-2 mb-4 max-w-md">
-      <input type="hidden" name="action" value="add_strand">
-      <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-      <input type="text" name="strand_name" maxlength="50" placeholder="e.g. STEM" required class="<?= $inputCls ?> flex-1">
-      <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">+ Add</button>
-    </form>
-    <div class="divide-y divide-gray-100 border border-gray-200 rounded-lg">
-      <?php foreach ($allStrands as $st): ?>
-        <div class="flex items-center justify-between gap-3 px-4 py-3 <?= $st['strand_is_active'] ? '' : 'opacity-60' ?>">
-          <div>
-            <span class="text-sm font-medium text-gray-900"><?= htmlspecialchars($st['strand_name']) ?></span>
-            <span class="text-xs text-gray-500 ml-2"><?= (int) $st['used_in'] ?> enrollment<?= (int) $st['used_in'] === 1 ? '' : 's' ?></span>
-          </div>
-          <div class="flex items-center gap-2">
-            <form method="POST" class="inline">
-              <input type="hidden" name="action" value="toggle_strand"><input type="hidden" name="strand_name" value="<?= htmlspecialchars($st['strand_name']) ?>">
-              <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-              <button type="submit" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"><?= $st['strand_is_active'] ? 'Deactivate' : 'Activate' ?></button>
-            </form>
-            <form method="POST" class="inline" onsubmit="return confirm('Delete this strand and its curriculum?');">
-              <input type="hidden" name="action" value="delete_strand"><input type="hidden" name="strand_name" value="<?= htmlspecialchars($st['strand_name']) ?>">
-              <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-              <button type="submit" class="border border-status-red-text text-status-red-text hover:bg-status-red-bg font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Delete</button>
-            </form>
           </div>
         </div>
       <?php endforeach; ?>
+    </div>
+    <?php if (grade_has_strand($grade)): ?>
+      <div class="mt-5 pt-5 border-t border-gray-200">
+        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Cluster for <?= htmlspecialchars($grade) ?></p>
+        <div class="flex flex-wrap gap-2">
+          <?php foreach (get_strand_names() as $st): ?>
+            <a href="?grade=<?= urlencode($grade) ?>&strand=<?= urlencode($st) ?>" class="<?= $st === $strand ? UI_BTN_PRIMARY_SM : UI_BTN_NEUTRAL_SM ?>"><?= htmlspecialchars($st) ?></a>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <!-- 2. Subjects for the picked grade -->
+  <form method="POST" class="<?= UI_CARD_BODY ?> mb-6">
+    <input type="hidden" name="action" value="save_curriculum">
+    <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+    <div class="flex items-start justify-between gap-3 flex-wrap mb-5">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">Subjects for <?= htmlspecialchars($title) ?></h2>
+        <p class="text-sm text-gray-500"><span id="pickedCount"><?= count($assigned) ?></span> of <?= count($activeSubjects) ?> subjects selected</p>
+      </div>
+      <button type="submit" class="<?= UI_BTN_PRIMARY ?>">Save subjects</button>
+    </div>
+    <?php if (!$activeSubjects): ?>
+      <p class="text-sm text-gray-500">No active subjects yet. Add some in the Subject list below.</p>
+    <?php else: ?>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <?php foreach ($activeSubjects as $sub): $on = in_array((int) $sub['subject_id'], $assigned, true); ?>
+          <label class="flex items-center gap-3 rounded-lg border px-4 py-3 cursor-pointer text-sm <?= $on ? 'border-primary bg-blue-50/50' : 'border-gray-200 hover:bg-gray-50' ?>">
+            <input type="checkbox" name="subjects[]" value="<?= (int) $sub['subject_id'] ?>" <?= $on ? 'checked' : '' ?> class="w-4 h-4 rounded accent-primary pick" onchange="pickCount()">
+            <span class="text-gray-900"><?= htmlspecialchars($sub['subject_name']) ?></span>
+          </label>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </form>
+  <form method="POST" class="<?= UI_CARD ?> p-4 mb-6 flex flex-wrap items-end gap-3">
+    <input type="hidden" name="action" value="copy_curriculum">
+    <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+    <div><label class="<?= UI_LABEL ?>">Copy subjects into <?= htmlspecialchars($title) ?> from</label>
+      <select name="from_grade" class="<?= UI_INPUT ?> bg-white"><?php foreach (get_grade_level_names() as $g): ?><option><?= htmlspecialchars($g) ?></option><?php endforeach; ?></select></div>
+    <div><label class="<?= UI_LABEL ?>">Cluster <span class="text-gray-400">(Grade 11/12 only)</span></label>
+      <select name="from_strand" class="<?= UI_INPUT ?> bg-white"><option value="">—</option><?php foreach (get_strand_names() as $st): ?><option><?= htmlspecialchars($st) ?></option><?php endforeach; ?></select></div>
+    <button type="submit" class="<?= UI_BTN_NEUTRAL ?>">Copy</button>
+    <p class="text-xs text-gray-500 w-full">Existing subjects here are kept; the copy only adds.</p>
+  </form>
+
+  <div class="grid lg:grid-cols-2 gap-6 items-start">
+    <!-- Subject list -->
+    <div class="<?= UI_CARD ?> overflow-hidden">
+      <div class="p-6 pb-4">
+        <h2 class="text-lg font-bold text-gray-900 mb-1">Subject list</h2>
+        <p class="text-sm text-gray-500 mb-4">Every subject the school offers.</p>
+        <form method="POST" class="flex gap-2">
+          <input type="hidden" name="action" value="add_subject"><input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+          <input type="text" name="subject_name" maxlength="100" required placeholder="New subject name" class="<?= UI_INPUT ?> flex-1 min-w-0">
+          <button class="<?= UI_BTN_FOREST ?>">+ Add</button>
+        </form>
+      </div>
+      <div class="divide-y divide-gray-100 border-t border-gray-200">
+        <?php foreach ($subjects as $sub): ?>
+          <div class="px-6 py-3 flex items-center gap-3 flex-wrap <?= $sub['subject_is_active'] ? '' : 'opacity-60' ?>">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-gray-900 truncate"><?= htmlspecialchars($sub['subject_name']) ?></p>
+              <p class="text-xs text-gray-500">Used in <?= (int) $sub['used_in'] ?> grade level<?= (int) $sub['used_in'] === 1 ? '' : 's' ?><?= $sub['subject_is_active'] ? '' : ' · Inactive' ?></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick='renameSubject(<?= (int) $sub['subject_id'] ?>, <?= htmlspecialchars(json_encode($sub['subject_name']), ENT_QUOTES) ?>)' class="<?= UI_BTN_OUTLINE_SM ?>">Rename</button>
+              <form method="POST" class="inline"><input type="hidden" name="action" value="toggle_subject"><input type="hidden" name="subject_id" value="<?= (int) $sub['subject_id'] ?>"><input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+                <button class="<?= UI_BTN_NEUTRAL_SM ?>"><?= $sub['subject_is_active'] ? 'Deactivate' : 'Activate' ?></button></form>
+              <form method="POST" class="inline" onsubmit="return confirm('Delete this subject? It is also removed from every grade level.');"><input type="hidden" name="action" value="delete_subject"><input type="hidden" name="subject_id" value="<?= (int) $sub['subject_id'] ?>"><input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+                <button class="<?= UI_BTN_DANGER_SM ?>">Delete</button></form>
+            </div>
+          </div>
+        <?php endforeach; ?>
+        <?php if (!$subjects): ?><p class="px-6 py-8 text-sm text-gray-500 text-center">No subjects yet.</p><?php endif; ?>
+      </div>
+    </div>
+
+    <!-- SHS clusters -->
+    <div class="<?= UI_CARD ?> overflow-hidden">
+      <div class="p-6 pb-4">
+        <h2 class="text-lg font-bold text-gray-900 mb-1">Senior High clusters</h2>
+        <p class="text-sm text-gray-500 mb-4">Assigned to Grade 11/12 students after their career interview. Clusters don't mix within a section.</p>
+        <form method="POST" class="flex gap-2">
+          <input type="hidden" name="action" value="add_strand"><input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+          <input type="text" name="strand_name" maxlength="50" required placeholder="e.g. Edu-Bus-Tec" class="<?= UI_INPUT ?> flex-1 min-w-0">
+          <button class="<?= UI_BTN_FOREST ?>">+ Add</button>
+        </form>
+      </div>
+      <div class="divide-y divide-gray-100 border-t border-gray-200">
+        <?php foreach ($allStrands as $st): ?>
+          <div class="px-6 py-3 flex items-center gap-3 flex-wrap <?= $st['strand_is_active'] ? '' : 'opacity-60' ?>">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-gray-900"><?= htmlspecialchars($st['strand_name']) ?></p>
+              <p class="text-xs text-gray-500"><?= (int) $st['used_in'] ?> enrollment<?= (int) $st['used_in'] === 1 ? '' : 's' ?><?= $st['strand_is_active'] ? '' : ' · Inactive' ?></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <form method="POST" class="inline"><input type="hidden" name="action" value="toggle_strand"><input type="hidden" name="strand_name" value="<?= htmlspecialchars($st['strand_name']) ?>"><input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>">
+                <button class="<?= UI_BTN_NEUTRAL_SM ?>"><?= $st['strand_is_active'] ? 'Deactivate' : 'Activate' ?></button></form>
+              <form method="POST" class="inline" onsubmit="return confirm('Delete this cluster and its subject list?');"><input type="hidden" name="action" value="delete_strand"><input type="hidden" name="strand_name" value="<?= htmlspecialchars($st['strand_name']) ?>"><input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>">
+                <button class="<?= UI_BTN_DANGER_SM ?>">Delete</button></form>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
     </div>
   </div>
 </div>
 
 <!-- Rename modal -->
-<div id="renameModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center z-50 p-4">
+<div id="renameModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center z-50 p-4 overflow-y-auto">
   <form method="POST" class="bg-white rounded-xl w-full max-w-sm p-6 my-8">
     <h3 class="text-lg font-bold text-gray-900 mb-4">Rename subject</h3>
     <input type="hidden" name="action" value="rename_subject">
     <input type="hidden" name="subject_id" id="renameId">
-    <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>">
-    <input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
-    <input type="text" name="subject_name" id="renameName" maxlength="100" required class="<?= $inputCls ?> w-full mb-5">
+    <input type="hidden" name="grade" value="<?= htmlspecialchars($grade) ?>"><input type="hidden" name="strand" value="<?= htmlspecialchars($strand) ?>">
+    <label class="<?= UI_LABEL ?>">Subject name</label>
+    <input type="text" name="subject_name" id="renameName" maxlength="100" required class="<?= UI_INPUT ?> w-full mb-5">
     <div class="flex justify-end gap-2">
-      <button type="button" onclick="closeRename()" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-sm px-4 py-2 rounded-lg">Cancel</button>
-      <button type="submit" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg">Save</button>
+      <button type="button" onclick="closeRename()" class="<?= UI_BTN_NEUTRAL ?>">Cancel</button>
+      <button class="<?= UI_BTN_PRIMARY ?>">Save</button>
     </div>
   </form>
 </div>
 <script>
+  function pickCount() { document.getElementById('pickedCount').textContent = document.querySelectorAll('.pick:checked').length; }
   function renameSubject(id, name) {
     document.getElementById('renameId').value = id;
     document.getElementById('renameName').value = name;
-    const m = document.getElementById('renameModal');
-    m.classList.remove('hidden'); m.classList.add('flex');
+    var m = document.getElementById('renameModal'); m.classList.remove('hidden'); m.classList.add('flex');
     document.getElementById('renameName').focus();
   }
-  function closeRename() {
-    const m = document.getElementById('renameModal');
-    m.classList.add('hidden'); m.classList.remove('flex');
-  }
+  function closeRename() { var m = document.getElementById('renameModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
 </script>
 <?php
 $pageContent = ob_get_clean();

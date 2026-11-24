@@ -105,7 +105,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $years = $pdo->query(
     'SELECT sy.*,
             (SELECT COUNT(*) FROM enrollments e WHERE e.enrollment_sy_id = sy.sy_id) AS enrollment_count,
-            (SELECT COUNT(*) FROM enrollments e WHERE e.enrollment_sy_id = sy.sy_id AND e.enrollment_status = "submitted") AS pending_count
+            (SELECT COUNT(*) FROM enrollments e WHERE e.enrollment_sy_id = sy.sy_id AND e.enrollment_status = "submitted") AS pending_count,
+            (SELECT COUNT(*) FROM enrollments e WHERE e.enrollment_sy_id = sy.sy_id AND e.enrollment_standing = "enrolled") AS enrolled_count,
+            (SELECT COUNT(*) FROM sections sc WHERE sc.section_sy_id = sy.sy_id) AS section_count
      FROM school_years sy
      ORDER BY sy.sy_start_date DESC'
 )->fetchAll();
@@ -120,133 +122,91 @@ $inputClass = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-g
 
 ob_start();
 ?>
-<div class="p-6 md:p-8 max-w-6xl w-full mx-auto">
-  <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">
-    <div>
-      <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">School Years</h1>
-      <p class="text-gray-500 text-sm md:text-base">Create school years, choose the current one, and open or close its enrollment period.</p>
-    </div>
-    <button type="button" onclick="openModal('addModal')" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">
-      + New School Year
-    </button>
-  </div>
+<div class="<?= UI_PAGE ?>">
+  <?= ui_header('School Years', 'Create school years, choose the current one, and open or close enrollment. Parents see only the current school year.',
+      '<button type="button" onclick="openModal(\'addModal\')" class="' . UI_BTN_FOREST . '">+ New School Year</button>') ?>
 
-  <?php if ($message): ?>
-    <?= ui_alert('success', htmlspecialchars($message)) ?>
-  <?php endif; ?>
-  <?php if (!empty($errors)): ?>
-    <?= ui_alert_list('error', $errors) ?>
-  <?php endif; ?>
+  <?php if ($message): ?><?= ui_alert('success', htmlspecialchars($message)) ?><?php endif; ?>
+  <?php if (!empty($errors)): ?><?= ui_alert_list('error', $errors) ?><?php endif; ?>
 
-  <!-- ENROLLMENT PERIOD (current school year) -->
-  <?php if ($current): ?>
-    <div class="bg-card border border-gray-200 rounded-xl p-6 mb-6">
-      <div class="flex items-start justify-between gap-4 flex-wrap mb-5">
+  <?php if ($current):
+      $switchOn = ($current['sy_enrollment_status'] ?? 'closed') === 'open';
+  ?>
+    <!-- CURRENT SCHOOL YEAR -->
+    <div class="<?= UI_CARD_BODY ?> mb-6">
+      <div class="flex items-start justify-between gap-4 flex-wrap mb-6">
         <div>
-          <p class="text-xs font-semibold text-gray-500 tracking-widest mb-1">ENROLLMENT PERIOD · CURRENT SCHOOL YEAR</p>
-          <h2 class="text-lg font-bold text-gray-900">S.Y. <?= htmlspecialchars($current['sy_label']) ?></h2>
-          <p class="text-xs text-gray-500 mt-0.5">
-            <?= date('M j, Y', strtotime($current['sy_start_date'])) ?> – <?= date('M j, Y', strtotime($current['sy_end_date'])) ?>
-            · <?= (int) $current['enrollment_count'] ?> application(s), <?= (int) $current['pending_count'] ?> awaiting review
-          </p>
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Current school year</p>
+          <h2 class="text-2xl font-bold text-gray-900">S.Y. <?= htmlspecialchars($current['sy_label']) ?></h2>
+          <p class="text-sm text-gray-500 mt-0.5"><?= date('M j, Y', strtotime($current['sy_start_date'])) ?> – <?= date('M j, Y', strtotime($current['sy_end_date'])) ?></p>
         </div>
-        <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $currentOpen ? 'bg-status-green-bg text-status-green-text' : 'bg-status-red-bg text-status-red-text' ?>">
-          <?= $currentOpen ? 'ENROLLMENT OPEN' : 'ENROLLMENT CLOSED' ?>
-        </span>
+        <?= ui_badge($currentOpen ? 'green' : 'red', $currentOpen ? 'Enrollment open' : 'Enrollment closed') ?>
       </div>
 
-      <?php if (($current['sy_enrollment_status'] ?? 'closed') === 'open' && !$currentOpen): ?>
-        <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm">
-          The switch is ON, but today is outside the date window below, so parents currently can't submit.
-        </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <?php foreach ([['Applications', $current['enrollment_count']], ['Awaiting review', $current['pending_count']], ['Enrolled', $current['enrolled_count']], ['Sections', $current['section_count']]] as [$l, $n]): ?>
+          <div class="rounded-lg border border-gray-200 px-4 py-3"><p class="text-xs text-gray-500"><?= $l ?></p><p class="text-xl font-bold text-gray-900"><?= (int) $n ?></p></div>
+        <?php endforeach; ?>
+      </div>
+
+      <?php if ($switchOn && !$currentOpen): ?>
+        <?= ui_alert('warning', 'The switch is ON, but today is outside the enrollment window below, so parents currently can\'t submit.') ?>
       <?php endif; ?>
 
       <div class="grid md:grid-cols-2 gap-6">
-        <form method="POST" class="space-y-3">
-          <input type="hidden" name="action" value="save_period">
-          <input type="hidden" name="sy_id" value="<?= (int) $current['sy_id'] ?>">
-          <p class="text-sm font-medium text-gray-700">Enrollment window <span class="text-gray-400 font-normal">(optional)</span></p>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1">Opens</label>
-              <input type="date" name="enroll_start" value="<?= htmlspecialchars($current['sy_enrollment_start'] ?? '') ?>" class="<?= $inputClass ?>">
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1">Closes</label>
-              <input type="date" name="enroll_end" value="<?= htmlspecialchars($current['sy_enrollment_end'] ?? '') ?>" class="<?= $inputClass ?>">
-            </div>
-          </div>
-          <p class="text-xs text-gray-500">Leave blank for no date limit. The window only applies while the switch is ON.</p>
-          <button type="submit" class="border border-primary text-primary hover:bg-blue-50 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Save dates</button>
-        </form>
-
-        <div class="space-y-3">
-          <p class="text-sm font-medium text-gray-700">Manual switch</p>
-          <p class="text-xs text-gray-500">
-            Closing stops <span class="font-medium">new</span> applications. Applications already submitted can still upload documents, pay, and be reviewed.
+        <div class="rounded-xl border border-gray-200 p-5">
+          <h3 class="<?= UI_H3 ?> mb-1">1. Enrollment switch</h3>
+          <p class="text-sm text-gray-500 mb-4">
+            <?= $switchOn ? 'Parents can register children and submit applications now.' : 'Parents can\'t start or submit new applications.' ?>
+            Applications already submitted can still upload documents, pay and be reviewed.
           </p>
-          <form method="POST" onsubmit="return confirm('<?= $current['sy_enrollment_status'] === 'open' ? 'Close enrollment? Parents will no longer be able to submit new applications.' : 'Open enrollment for this school year?' ?>');">
-            <input type="hidden" name="action" value="toggle_enrollment">
-            <input type="hidden" name="sy_id" value="<?= (int) $current['sy_id'] ?>">
-            <?php if (($current['sy_enrollment_status'] ?? 'closed') === 'open'): ?>
-              <input type="hidden" name="new_status" value="closed">
-              <button type="submit" class="bg-danger hover:bg-red-900 text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Close Enrollment</button>
-            <?php else: ?>
-              <input type="hidden" name="new_status" value="open">
-              <button type="submit" class="bg-forest hover:bg-forest-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Open Enrollment</button>
-            <?php endif; ?>
+          <form method="POST" onsubmit="return confirm('<?= $switchOn ? 'Close enrollment? Parents will no longer be able to submit new applications.' : 'Open enrollment? Parents will be able to submit applications.' ?>');">
+            <input type="hidden" name="action" value="toggle_enrollment"><input type="hidden" name="sy_id" value="<?= (int) $current['sy_id'] ?>">
+            <input type="hidden" name="new_status" value="<?= $switchOn ? 'closed' : 'open' ?>">
+            <button type="submit" class="<?= $switchOn ? UI_BTN_DANGER : UI_BTN_FOREST ?>"><?= $switchOn ? 'Close enrollment' : 'Open enrollment' ?></button>
           </form>
         </div>
+        <form method="POST" class="rounded-xl border border-gray-200 p-5">
+          <h3 class="<?= UI_H3 ?> mb-1">2. Enrollment window <span class="text-gray-400 font-normal">(optional)</span></h3>
+          <p class="text-sm text-gray-500 mb-4">Only applies while the switch is ON. Leave blank for no date limit.</p>
+          <input type="hidden" name="action" value="save_period"><input type="hidden" name="sy_id" value="<?= (int) $current['sy_id'] ?>">
+          <div class="grid grid-cols-2 gap-3 mb-4">
+            <div><label class="<?= UI_LABEL ?>">Opens</label><input type="date" name="enroll_start" value="<?= htmlspecialchars($current['sy_enrollment_start'] ?? '') ?>" class="<?= $inputClass ?>"></div>
+            <div><label class="<?= UI_LABEL ?>">Closes</label><input type="date" name="enroll_end" value="<?= htmlspecialchars($current['sy_enrollment_end'] ?? '') ?>" class="<?= $inputClass ?>"></div>
+          </div>
+          <button type="submit" class="<?= UI_BTN_NEUTRAL ?>">Save dates</button>
+        </form>
       </div>
     </div>
   <?php else: ?>
-    <div class="bg-status-amber-bg text-status-amber-text rounded-xl px-4 py-3 mb-6 text-sm">
-      No school year is set as current. Create one or set an existing year as current below.
-    </div>
+    <?= ui_alert('warning', 'No school year is set as current. Create one or set an existing year as current below.') ?>
   <?php endif; ?>
 
   <!-- ALL SCHOOL YEARS -->
-  <div class="bg-card border border-gray-200 rounded-xl overflow-hidden">
-    <div class="overflow-x-auto">
+  <div class="<?= UI_CARD ?> overflow-hidden">
+    <div class="p-6 pb-4"><h2 class="text-lg font-bold text-gray-900">All school years</h2></div>
+    <div class="overflow-x-auto border-t border-gray-200">
       <table class="w-full text-sm">
         <thead class="bg-gray-50 border-b border-gray-200">
-          <tr class="text-left text-xs font-semibold text-gray-500">
-            <th class="px-5 py-3">School Year</th>
-            <th class="px-5 py-3">Dates</th>
-            <th class="px-5 py-3">Enrollment</th>
-            <th class="px-5 py-3">Applications</th>
-            <th class="px-5 py-3">Status</th>
-            <th class="px-5 py-3 text-right">Actions</th>
+          <tr class="<?= UI_THEAD_ROW ?>">
+            <th class="<?= UI_TH ?>">School year</th><th class="<?= UI_TH ?>">Dates</th><th class="<?= UI_TH ?>">Enrollment</th>
+            <th class="<?= UI_TH ?>">Applications</th><th class="<?= UI_TH ?>">Status</th><th class="<?= UI_TH ?> text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          <?php if (empty($years)): ?>
-            <tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">No school years yet.</td></tr>
-          <?php endif; ?>
-          <?php foreach ($years as $y): ?>
-            <?php $isCur = (int) $y['sy_is_current'] === 1; $open = is_enrollment_open($y); ?>
-            <tr>
-              <td class="px-5 py-3 font-medium text-gray-900"><?= htmlspecialchars($y['sy_label']) ?></td>
-              <td class="px-5 py-3 text-gray-600"><?= date('M j, Y', strtotime($y['sy_start_date'])) ?> – <?= date('M j, Y', strtotime($y['sy_end_date'])) ?></td>
-              <td class="px-5 py-3">
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $open ? 'bg-status-green-bg text-status-green-text' : 'bg-gray-100 text-gray-600' ?>">
-                  <?= $open ? 'Open' : 'Closed' ?>
-                </span>
-              </td>
-              <td class="px-5 py-3 text-gray-600"><?= (int) $y['enrollment_count'] ?></td>
-              <td class="px-5 py-3">
-                <?php if ($isCur): ?>
-                  <span class="text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-50 text-primary">Current</span>
-                <?php else: ?>
-                  <span class="text-xs text-gray-400">—</span>
-                <?php endif; ?>
-              </td>
-              <td class="px-5 py-3 text-right">
+          <?php if (empty($years)): ?><tr><td colspan="6" class="px-5 py-10 text-center text-gray-500">No school years yet.</td></tr><?php endif; ?>
+          <?php foreach ($years as $y): $isCur = (int) $y['sy_is_current'] === 1; $open = is_enrollment_open($y); ?>
+            <tr class="hover:bg-gray-50">
+              <td class="<?= UI_TD ?> font-medium text-gray-900"><?= htmlspecialchars($y['sy_label']) ?></td>
+              <td class="<?= UI_TD ?> text-gray-700"><?= date('M j, Y', strtotime($y['sy_start_date'])) ?> – <?= date('M j, Y', strtotime($y['sy_end_date'])) ?></td>
+              <td class="<?= UI_TD ?>"><?= ui_badge($open ? 'green' : 'gray', $open ? 'Open' : 'Closed') ?></td>
+              <td class="<?= UI_TD ?> text-gray-700"><?= (int) $y['enrollment_count'] ?></td>
+              <td class="<?= UI_TD ?>"><?= $isCur ? ui_badge('blue', 'Current') : '<span class="text-xs text-gray-400">—</span>' ?></td>
+              <td class="<?= UI_TD ?> text-right">
                 <?php if (!$isCur): ?>
                   <form method="POST" class="inline" onsubmit="return confirm('Make S.Y. <?= htmlspecialchars($y['sy_label']) ?> the current school year? Parents will see this year\'s enrollment.');">
-                    <input type="hidden" name="action" value="set_current">
-                    <input type="hidden" name="sy_id" value="<?= (int) $y['sy_id'] ?>">
-                    <button type="submit" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Set as current</button>
+                    <input type="hidden" name="action" value="set_current"><input type="hidden" name="sy_id" value="<?= (int) $y['sy_id'] ?>">
+                    <button type="submit" class="<?= UI_BTN_OUTLINE_SM ?>">Set as current</button>
                   </form>
                 <?php endif; ?>
               </td>
@@ -269,11 +229,11 @@ ob_start();
       <input type="hidden" name="action" value="create_year">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Start date</label>
+          <label class="<?= UI_LABEL ?>">Start date</label>
           <input type="date" name="start_date" required class="<?= $inputClass ?>">
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">End date</label>
+          <label class="<?= UI_LABEL ?>">End date</label>
           <input type="date" name="end_date" required class="<?= $inputClass ?>">
         </div>
       </div>

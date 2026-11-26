@@ -1,10 +1,8 @@
 <?php
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/enroll_tracker.php';
-require_once __DIR__ . '/../includes/student_context.php';
-require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/enrollment.php';
+require_once __DIR__ . '/../includes/school.php';
 
 $currentSy = get_current_school_year($pdo);
 
@@ -92,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: requirements.php');
             exit;
         }
-        require_once __DIR__ . '/../includes/school_year.php';
+        require_once __DIR__ . '/../includes/school.php';
         if ($enrollment['enrollment_status'] === 'draft' && !is_enrollment_open($currentSy)) {
             header('Location: requirements.php?error=closed');
             exit;

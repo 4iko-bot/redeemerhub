@@ -1,12 +1,8 @@
 <?php
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/enroll_tracker.php';
-require_once __DIR__ . '/../includes/student_context.php';
-require_once __DIR__ . '/../includes/school_year.php';
-require_once __DIR__ . '/../includes/review_reasons.php';
-require_once __DIR__ . '/../includes/child_cards.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/enrollment.php';
+require_once __DIR__ . '/../includes/school.php';
 
 $steps = [
   ['label' => 'Registration Form'],
@@ -15,7 +11,6 @@ $steps = [
   ['label' => 'Payment'],
   ['label' => 'Confirmation'],
 ];
-require_once __DIR__ . '/../includes/curriculum.php';
 $gradeLevels = get_grade_level_names();
 $shsGrades = get_strand_grade_names();   // Grade 11/12: cluster is assigned after the career interview
 $inputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';

@@ -1,9 +1,11 @@
 <?php
+require_once __DIR__ . '/includes/layout.php';
 // login.php
 session_start();
 require_once __DIR__ . '/includes/db.php';
-require_once __DIR__ . '/includes/student_context.php';
-require_once __DIR__ . '/includes/role_path.php';
+require_once __DIR__ . '/includes/enrollment.php';
+define('AUTH_FUNCTIONS_ONLY', true);
+require_once __DIR__ . '/includes/auth.php';
 
 if (!empty($_SESSION['user_id'])) {
     header('Location: ' . role_home_path($_SESSION['user_role']));
@@ -75,13 +77,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="en" class="h-full antialiased">
 <head>
   <title>Sign In — RedeemerHub</title>
-  <?php include __DIR__ . '/includes/css_assets.php'; ?>
+  <?= ui_head() ?>
 </head>
 <body class="min-h-full">
 
 <main class="min-h-screen grid md:grid-cols-2">
 
-  <?php include __DIR__ . '/includes/acc_leftpanel.php'; ?>
+  <?php ui_account_panel(); ?>
 
   <!--RIGHT PANEL — LOGIN FORM-->
   <div class="flex flex-col items-center justify-center px-10 md:px-16 py-12 bg-white">
@@ -164,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <!--FORGOT PASSWORD LINK-->
         <div class="text-right">
-          <a href="forgot_password.php" class="text-sm text-primary hover:underline">
+          <a href="forgotpassword.php" class="text-sm text-primary hover:underline">
             Forgot Password?
           </a>
         </div>
@@ -214,6 +216,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   });
 </script>
 
-<?php require __DIR__ . '/includes/required_marks.php'; ?>
+<?php ui_required_marks(); ?>
 </body>
 </html>

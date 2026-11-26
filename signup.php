@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/layout.php';
 // signup.php
 session_start();
 require_once __DIR__ . '/includes/db.php';
@@ -79,13 +80,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="en" class="h-full antialiased">
 <head>
   <title>Create Account — RedeemerHub</title>
-  <?php include __DIR__ . '/includes/css_assets.php'; ?>
+  <?= ui_head() ?>
 </head>
 <body class="min-h-full">
 
 <main class="min-h-screen grid md:grid-cols-2">
 
-  <?php include __DIR__ . '/includes/acc_leftpanel.php'; ?>
+  <?php ui_account_panel(); ?>
 
   <!--RIGHT PANEL — SIGNUP FORM-->
   <div class="flex flex-col items-center justify-center px-10 md:px-16 py-12 bg-white">
@@ -245,6 +246,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   });
 </script>
 
-<?php require __DIR__ . '/includes/required_marks.php'; ?>
+<?php ui_required_marks(); ?>
 </body>
 </html>

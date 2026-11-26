@@ -1,11 +1,9 @@
 <?php
 // Assessment step: Admissions review, and (Grade 11/12 only) the career interview.
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/enroll_tracker.php';
-require_once __DIR__ . '/../includes/student_context.php';
-require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/enrollment.php';
+require_once __DIR__ . '/../includes/school.php';
 require_once __DIR__ . '/../includes/mailer.php';
 
 $currentSy = get_current_school_year($pdo);

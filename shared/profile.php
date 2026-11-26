@@ -1,9 +1,8 @@
 <?php
-require_once __DIR__ . '/../includes/any_auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/student_context.php';
-require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/enrollment.php';
+require_once __DIR__ . '/../includes/school.php';
 
 $isStaffAccount = ($loggedInAccountType === 'staff');
 

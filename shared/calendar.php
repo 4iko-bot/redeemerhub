@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../includes/any_auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
 
 // Calendar events data
 $events = [

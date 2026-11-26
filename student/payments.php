@@ -1,12 +1,8 @@
 <?php
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/enroll_tracker.php';
-require_once __DIR__ . '/../includes/student_context.php';
-require_once __DIR__ . '/../includes/school_year.php';
-require_once __DIR__ . '/../includes/fees.php';
-require_once __DIR__ . '/../includes/review_reasons.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/enrollment.php';
+require_once __DIR__ . '/../includes/school.php';
 
 $currentSy = get_current_school_year($pdo);
 [$studentId, $student] = load_active_student_soft($pdo, $loggedInUserId);
@@ -27,7 +23,7 @@ $docConfig = [
     'waiver'      => ['title' => 'Waiver Request of Document', 'status' => 'optional'],
 ];
 
-// Fees come from the Fee Schedule the Principal/Treasury maintain (staff/fee_schedule.php),
+// Fees come from the Fee Schedule the Principal/Treasury maintain (../finance/fee_schedule.php),
 // for this school year and this child's grade level.
 $tuitionFees = array_map(
     function ($f) { return ['label' => $f['fee_label'], 'amount' => (float) $f['fee_amount']]; },

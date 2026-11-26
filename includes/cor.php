@@ -1,10 +1,10 @@
 <?php
+require_once __DIR__ . '/school.php';
+require_once __DIR__ . '/layout.php';
 // includes/cor.php — Certificate of Registration (printable, standalone page).
 // Used by student/certificate.php (parent/student) and staff/certificate.php (staff).
 // Only issued for officially enrolled students (enrollment_standing = 'enrolled').
 
-require_once __DIR__ . '/fees.php';
-require_once __DIR__ . '/curriculum.php';
 
 const COR_SCHOOL_NAME = 'HRSK'; // change to the school's full name
 
@@ -80,7 +80,7 @@ function render_cor_page(array $d, string $backHref): void {
 <html lang="en">
 <head>
   <title>Certificate of Registration — <?= $h($d['cor_no']) ?></title>
-  <?php require __DIR__ . '/css_assets.php'; ?>
+  <?= ui_head('../') ?>
   <style>
     @media print {
       body { background: #fff !important; }

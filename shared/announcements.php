@@ -1,7 +1,6 @@
 <?php
-require_once __DIR__ . '/../includes/any_auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
 
 $staffRoles = ['admissions', 'treasury', 'registrar', 'faculty', 'principal', 'ict_head', 'guidance'];
 $isStaff = in_array($loggedInUserRole, $staffRoles, true);

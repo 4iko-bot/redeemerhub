@@ -1,9 +1,8 @@
 <?php
-require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/../includes/sidebar.php';
-require_once __DIR__ . '/../includes/db.php';
-require_once __DIR__ . '/../includes/student_context.php';
-require_once __DIR__ . '/../includes/school_year.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/enrollment.php';
+require_once __DIR__ . '/../includes/school.php';
 
 //HANDLE SWITCH =====
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['switch_to'])) {
@@ -16,7 +15,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['switch_to'])) {
     exit;
 }
 
-require_once __DIR__ . '/../includes/child_cards.php';
 $currentSy = get_current_school_year($pdo);
 $activeStudentId = get_active_student_id();
 

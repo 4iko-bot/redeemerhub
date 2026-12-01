@@ -1,14 +1,14 @@
 <?php
 require_once __DIR__ . '/school.php';
 require_once __DIR__ . '/layout.php';
-// includes/cor.php — Certificate of Registration (printable, standalone page).
-// Used by student/certificate.php (parent/student) and staff/certificate.php (staff).
-// Only issued for officially enrolled students (enrollment_standing = 'enrolled').
+// includes/cor.php - Certificate of Registration
 
 
-const COR_SCHOOL_NAME = 'HRSK'; // change to the school's full name
 
-// Loads everything the certificate shows; returns null if the enrollment doesn't exist.
+
+const COR_SCHOOL_NAME = 'HRSK'; // SCHOOL NAME
+
+// LOAD COR DATA
 function load_cor_data(PDO $pdo, int $enrollmentId): ?array {
     $stmt = $pdo->prepare(
         'SELECT e.*, s.student_first_name, s.student_middle_name, s.student_last_name, s.student_extension_name,
@@ -41,7 +41,7 @@ function load_cor_data(PDO $pdo, int $enrollmentId): ?array {
     $labels = array_column($plan, 'label', 'key');
     foreach ($payStmt->fetchAll() as $p) {
         $verified[$p['paym_fee_type']] = $p;
-        // Official receipt, issued once Treasury verifies the payment and printed together with the COR.
+        // RECEIPT
         $receipts[] = [
             'or_no'    => 'OR-' . date('Y', strtotime($e['sy_start_date'])) . '-' . str_pad((string) $p['paym_id'], 6, '0', STR_PAD_LEFT),
             'date'     => $p['paym_reviewed_at'],
@@ -174,7 +174,7 @@ function render_cor_page(array $d, string $backHref): void {
   </div>
 
   <?php if (!empty($d['receipts'])): ?>
-  <!-- Payment receipt(s): given together with the COR -->
+  <!-- PAYMENT RECEIPT -->
   <div class="cor-sheet max-w-3xl mx-auto my-6 bg-white border border-gray-200 rounded-xl p-8 md:p-10" style="break-before: page;">
     <div class="text-center border-b border-gray-300 pb-5 mb-6">
       <p class="text-xl font-bold text-gray-900 tracking-wide"><?= $h(COR_SCHOOL_NAME) ?></p>

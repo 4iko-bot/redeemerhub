@@ -1,9 +1,5 @@
 <?php
-// includes/enrollment.php — everything about a family's enrollment: parent/child linking, progress tracking,
-// the "Your Children" panel, and the preset review reasons.
-
-// ===== Parent / child linking =====
-// includes/student_context.php — child + parent account linking
+// includes/enrollment.php - linking, tracker, review reasons
 
 function get_linked_students(PDO $pdo, int $userId): array {
     $stmt = $pdo->prepare(
@@ -17,14 +13,14 @@ function get_linked_students(PDO $pdo, int $userId): array {
     return $stmt->fetchAll();
 }
 
-// Confirms $studentId actually belongs to $userId 
+// OWNERSHIP CHECK
 function user_owns_student(PDO $pdo, int $userId, int $studentId): bool {
     $stmt = $pdo->prepare('SELECT 1 FROM user_students WHERE us_user_id = ? AND us_student_id = ? LIMIT 1');
     $stmt->execute([$userId, $studentId]);
     return (bool) $stmt->fetch();
 }
 
-// Sets the session's active_student_id, otherwise the session is left untouched and false is returned.
+// SET ACTIVE STUDENT
 function set_active_student(PDO $pdo, int $userId, int $studentId): bool {
     if (!user_owns_student($pdo, $userId, $studentId)) {
         return false;
@@ -41,7 +37,7 @@ function clear_active_student(): void {
     unset($_SESSION['active_student_id']);
 }
 
-// Links a newly-created student to the account that just created them, and makes that student the active one.
+// LINK NEW STUDENT
 function link_student_to_user(PDO $pdo, int $userId, int $studentId, string $relationship = 'guardian'): void {
     $stmt = $pdo->prepare(
         'INSERT INTO user_students (us_user_id, us_student_id, us_relationship) VALUES (?, ?, ?)'
@@ -50,7 +46,7 @@ function link_student_to_user(PDO $pdo, int $userId, int $studentId, string $rel
     $_SESSION['active_student_id'] = $studentId;
 }
 
-// Looks up an EXISTING student record by LRN alone for user management page to link parent to student
+// FIND STUDENT BY LRN
 function find_student_by_lrn(PDO $pdo, string $lrn): ?array {
     $stmt = $pdo->prepare(
         'SELECT student_id, student_first_name, student_last_name, student_lrn FROM students WHERE student_lrn = ? LIMIT 1'
@@ -60,13 +56,13 @@ function find_student_by_lrn(PDO $pdo, string $lrn): ?array {
     return $row ?: null;
 }
 
-// Removes a link between an account and a student
+// UNLINK STUDENT
 function unlink_student_from_user(PDO $pdo, int $userId, int $studentId): void {
     $stmt = $pdo->prepare('DELETE FROM user_students WHERE us_user_id = ? AND us_student_id = ?');
     $stmt->execute([$userId, $studentId]);
 }
 
-// Resolves which student the session should be operating on right now,
+// RESOLVE ACTIVE STUDENT
 function resolve_active_student(PDO $pdo, int $userId): ?int {
     $active = get_active_student_id();
     if ($active !== null && user_owns_student($pdo, $userId, $active)) {
@@ -82,9 +78,8 @@ function resolve_active_student(PDO $pdo, int $userId): ?int {
     return null;
 }
 
-// Where to send an account that has no active child selected.
-// Parent with no children yet -> straight into the enrollment form.
-// Parent with several children  -> the child picker.
+
+
 function no_active_student_url(PDO $pdo, int $userId, string $prefix = ''): string {
     if (empty(get_linked_students($pdo, $userId))) {
         return $prefix . 'enrollment.php?new=1';
@@ -102,10 +97,7 @@ function require_active_student(PDO $pdo, int $userId, string $userRole): int {
     exit;
 }
 
-// Soft version of require_active_student(): pages like Payments / Payment Log / Scholarship
-// stay viewable BEFORE the registration form is done (the page shows a "finish registration
-// first" notice). Only sends the parent to the child picker when they have several children
-// and none is selected. Returns [studentId|null, studentRow|null].
+
 function load_active_student_soft(PDO $pdo, int $userId): array {
     $studentId = resolve_active_student($pdo, $userId);
     if ($studentId === null && !empty(get_linked_students($pdo, $userId))) {
@@ -125,8 +117,7 @@ function load_active_student_soft(PDO $pdo, int $userId): array {
     return [$studentId, $student];
 }
 
-// ===== Enrollment progress =====
-// includes/enroll_tracker.php - used in student pages  - Tracks progress for one child's enrollment in ONE school year
+// ===== Enrollment progress/tracker =====
 
 const ENROLLMENT_REQUIRED_DOC_TYPES = ['birth-cert', 'report-card', 'good-moral', 'esc-form', 'form-137'];
 
@@ -138,8 +129,7 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
     $stmt->execute([$studentId, $syId]);
     $enrollment = $stmt->fetch();
 
-    // No record yet -> Registration Form. Form saved (draft) or returned by Admissions -> Document submission:
-    // the family uploads the required documents and presses "Submit Application" there.
+    // NO RECORD / DRAFT
     if (!$enrollment) {
         return 0;
     }
@@ -149,7 +139,7 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
 
     $enrollmentId = (int) $enrollment['enrollment_id'];
 
-    // Check if every REQUIRED document has actually been uploaded
+    // REQUIRED DOCUMENTS CHECK
     $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM required_documents WHERE doc_enrollment_id = ?');
     $docStmt->execute([$enrollmentId]);
     $uploaded = [];
@@ -167,16 +157,16 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
     }
 
     if ($enrollment['enrollment_status'] === 'submitted') {
-        return $allRequiredUploaded ? 2 : 1; // 2 = Assessment (waiting on Admissions), 1 = Document submission
+        return $allRequiredUploaded ? 2 : 1;
     }
 
     if ($enrollment['enrollment_status'] === 'approved') {
-        // Senior High: the career interview is part of Assessment, so payment stays locked until it is done.
+        // SHS INTERVIEW LOCK
         if (($enrollment['enrollment_interview_status'] ?? 'not_required') !== 'not_required'
             && $enrollment['enrollment_interview_status'] !== 'completed') {
             return 2;
         }
-        // Admissions approved — now it depends on payment verification.
+        // PAYMENT CHECK
         $payStmt = $pdo->prepare(
             "SELECT paym_status FROM payments
              WHERE paym_enrollment_id = ? AND paym_fee_type IN ('installment_1', 'downpayment', 'tuition')
@@ -186,17 +176,17 @@ function get_enrollment_current_step(PDO $pdo, int $studentId, int $syId): int {
         $payment = $payStmt->fetch();
 
         if ($payment && $payment['paym_status'] === 'verified') {
-            return 4; // Confirmation — fully enrolled
+            return 4;
         }
-        return 3; // Payment — waiting on Treasury
+        return 3;
     }
 
     return 0;
 }
 
 // ===== "Your Children" panel =====
-// includes/child_cards.php — "Your Children" panel (parents only): see every linked child, switch, or add another.
-// Used at the bottom of the Enrollment page and on the full Your Children page.
+
+
 
 function render_children_panel(PDO $pdo, int $userId, array $currentSy, ?int $activeStudentId, string $actionUrl, bool $addNewMode = false): string {
     $children = get_linked_students($pdo, $userId);
@@ -263,8 +253,8 @@ function render_children_panel(PDO $pdo, int $userId, array $currentSy, ?int $ac
 }
 
 // ===== Review reasons =====
-// includes/review_reasons.php — preset reasons staff can pick when reviewing,
-// plus an optional typed note. Stored as a code (reason) + free text (note).
+
+
 
 const PAYMENT_REJECT_REASONS = [
     'unclear_proof'   => 'Proof of payment is not clear / unreadable',
@@ -283,14 +273,14 @@ const ADMISSIONS_REJECT_REASONS = [
     'other'           => 'Other (see note)',
 ];
 
-// Human-readable text for a stored reason code (falls back to the code itself).
+// REVIEW REASON TEXT
 function review_reason_label(?string $code, array $reasons): string {
     if ($code === null || $code === '') return '';
     return $reasons[$code] ?? $code;
 }
 
-// Validates a reject decision. Returns an error string, or '' when OK.
-// A reason is required; "other" also requires a typed note.
+// VALIDATE REJECT
+
 function validate_reject_review(?string $code, string $note, array $reasons): string {
     if ($code === null || !array_key_exists($code, $reasons)) {
         return 'Please choose a reason for rejecting.';
@@ -301,7 +291,7 @@ function validate_reject_review(?string $code, string $note, array $reasons): st
     return '';
 }
 
-// Combined "Reason — note" text for display.
+// REVIEW TEXT
 function review_text(?string $code, ?string $note, array $reasons): string {
     $parts = [];
     $label = review_reason_label($code, $reasons);

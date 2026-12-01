@@ -1,10 +1,7 @@
 <?php
-// includes/layout.php — everything that makes pages look the same: page <head>, UI helpers (headers, cards, badges…),
-// the login-page side panel, the red "*" on required fields, and the sidebar + breadcrumb shell (render_shell).
+// includes/layout.php - head, UI helpers, sidebar shell
 
 
-// <head> tags shared by every page (fonts, brand colors for Tailwind, base styles).
-// $base is unused now; kept so pages can keep calling ui_head('../').
 function ui_head(string $base = ''): string {
     ob_start(); ?>
 <meta charset="UTF-8">
@@ -71,7 +68,7 @@ function ui_head(string $base = ''): string {
     return ob_get_clean();
 }
 
-// Left blue panel on login / sign-up / forgot-password.
+// LOGIN SIDE PANEL
 function ui_account_panel(string $base = ''): void { ?>
 <div class="hidden md:flex flex-col items-center justify-center bg-gradient-to-b from-[#2E6BB0] to-[#0d3a75] px-10 text-center py-12">
   <div class="w-56 h-56 rounded-full bg-white/10 flex items-center justify-center mb-6 overflow-hidden">
@@ -95,7 +92,7 @@ function ui_account_panel(string $base = ''): void { ?>
 </div>
 <?php }
 
-// Adds a red * to every label whose field is `required`; call once before </body>.
+// REQUIRED FIELD MARKS
 function ui_required_marks(): void { ?>
 <script>
 (function () {
@@ -135,28 +132,7 @@ function ui_required_marks(): void { ?>
 </script>
 <?php }
 
-// ===== UI building blocks =====
-// includes/ui.php — shared UI building blocks so every page looks the same.
-//
-//   ui_header($title, $subtitle, $actionsHtml)  page title card (one per page)
-//   ui_alert($type, $html, $actionHtml)         success | error | warning | info message
-//   UI_CARD / UI_H2                             class strings for content cards / section titles
-//
-// ---- DESIGN STANDARDS (use these on every page; don't invent new sizes) -------------------
-// Page wrapper ........ UI_PAGE            p-6 md:p-8, max-w-6xl, centered
-// Page title card ..... ui_header()        h1 text-2xl md:text-3xl, subtitle text-sm md:text-base
-// Content card ........ UI_CARD_BODY       white card, p-6          (UI_CARD alone = flush, for tables)
-// Filter / toolbar .... UI_CARD + p-4
-// Empty state ......... UI_EMPTY           p-8, centered
-// Section title ....... UI_H2              text-lg bold, mb-5      (sub-section: UI_H3)
-// Tables .............. wrap in overflow-x-auto; th = UI_TH, td = UI_TD, head row = UI_THEAD_ROW
-// Buttons ............. UI_BTN_* (text-sm px-4 py-2) or UI_BTN_*_SM (text-xs px-3 py-1.5)
-//                       create/add = FOREST, main action = PRIMARY, secondary = OUTLINE,
-//                       neutral = NEUTRAL, destructive = DANGER
-// Status pills ........ ui_badge($tone, $text)  green | amber | red | blue | gray
-// Messages ............ ui_alert() / ui_alert_list()
-// Colors: only theme tokens (primary, forest, danger, status-*-bg/text, gray-*) — no raw blue/green/red.
-
+// UI HELPERS
 const UI_PAGE   = 'p-6 md:p-8 max-w-6xl w-full mx-auto';
 const UI_CARD   = 'bg-card border border-gray-200 rounded-xl';
 const UI_CARD_BODY = 'bg-card border border-gray-200 rounded-xl p-6';
@@ -182,7 +158,7 @@ const UI_BTN_OUTLINE_SM = 'border border-primary text-primary hover:bg-blue-50 f
 const UI_BTN_NEUTRAL_SM = 'border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors';
 const UI_BTN_DANGER_SM  = 'border border-status-red-text text-status-red-text hover:bg-status-red-bg font-medium text-xs px-3 py-1.5 rounded-lg transition-colors';
 
-// Status pill. $tone: green | amber | red | blue | gray
+// STATUS BADGE
 function ui_badge(string $tone, string $text): string {
     $tones = [
         'green' => 'bg-status-green-bg text-status-green-text',
@@ -194,13 +170,13 @@ function ui_badge(string $tone, string $text): string {
     return '<span class="text-xs font-semibold px-2.5 py-1 rounded-md ' . ($tones[$tone] ?? $tones['gray']) . '">' . htmlspecialchars(strtoupper($text)) . '</span>';
 }
 
-// Page title card. $actionsHtml (buttons/links) is optional and sits on the right.
+// PAGE HEADER
 function ui_header(string $title, string $subtitle = '', string $actionsHtml = ''): string {
     $html  = '<div class="' . UI_CARD . ' p-6 md:p-8 mb-6 flex items-start justify-between gap-4 flex-wrap">';
     $html .= '<div class="min-w-0 flex-1 basis-72">';
     $html .= '<h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1">' . htmlspecialchars($title) . '</h1>';
     if ($subtitle !== '') {
-        $html .= '<p class="text-gray-500 text-sm md:text-base">' . $subtitle . '</p>'; // subtitle may contain trusted markup
+        $html .= '<p class="text-gray-500 text-sm md:text-base">' . $subtitle . '</p>';
     }
     $html .= '</div>';
     if ($actionsHtml !== '') {
@@ -209,9 +185,7 @@ function ui_header(string $title, string $subtitle = '', string $actionsHtml = '
     return $html . '</div>';
 }
 
-// One message style for the whole site:
-//   success = green, error = red, warning = amber (needs attention), info = blue (reminder).
-// $html is trusted markup (escape user text with htmlspecialchars before passing it in).
+// ALERT
 function ui_alert(string $type, string $html, string $actionHtml = ''): string {
     $colors = [
         'success' => 'bg-status-green-bg text-status-green-text',
@@ -225,7 +199,7 @@ function ui_alert(string $type, string $html, string $actionHtml = ''): string {
     return $out . '</div>';
 }
 
-// Several error lines in one red box.
+// ALERT LIST
 function ui_alert_list(string $type, array $messages): string {
     if (empty($messages)) return '';
     $items = array_map(function ($m) { return '<p>' . htmlspecialchars($m) . '</p>'; }, $messages);
@@ -246,11 +220,9 @@ function render_shell(array $options): void {
     $roleLabels = ['ict_head' => 'ICT Head'];
     $displayRole = $roleLabels[strtolower($userRole)] ?? ucfirst($userRole);
 
-    // Which folder + file is the CURRENT page? (e.g. "student" / "enrollment.php")
+    // CURRENT PAGE
     $currentDir  = basename(dirname($_SERVER['SCRIPT_NAME']));
     $currentFile = basename($_SERVER['SCRIPT_NAME']);
-    // Detail pages that aren't in the sidebar: highlight their parent link and add a last breadcrumb,
-    // so every page shows where you are. [parent page in the same folder, breadcrumb label]
     $detailPages = [
             'admissions_view.php'      => ['admissions.php', 'Application'],
             'fee_schedule.php'         => ['finance.php', 'Fee Schedule'],
@@ -271,8 +243,8 @@ function render_shell(array $options): void {
         if ($detailParent !== null) $currentFile = $detailParent;
     }
 
-    // Navigation items for the sidebar. Each item has a section, label, href, and optional roles.
-    // 'roles' => ['admissions'] etc. = visible only to that role. If omitted = shared/accessible to all
+    // SIDEBAR NAV ITEMS
+
     $navItems = [
         [
             'section' => 'REGISTRATION',
@@ -340,7 +312,7 @@ function render_shell(array $options): void {
     foreach ($navItems as $group) {
         $visibleLinks = array_filter($group['links'], function ($link) use ($normalizedRole) {
             if (empty($link['roles']) || in_array($normalizedRole, $link['roles'], true)) return true;
-            // ICT Head (super admin) sees every staff page, but not the parent/student enrollment pages.
+            // ICT HEAD ACCESS
             return $normalizedRole === 'ict_head' && $link['folder'] !== 'student';
         });
         if (!empty($visibleLinks)) {
@@ -348,7 +320,7 @@ function render_shell(array $options): void {
         }
     }
 
-    // Compute the correct href + active-state for every visible link to make shared pages work
+    // ACTIVE LINKS
     $currentLink = null;
     $currentGroupLabel = null;
     foreach ($visibleNavItems as &$group) {
@@ -379,10 +351,9 @@ function render_shell(array $options): void {
       <aside class="w-64 shrink-0 bg-[#16233f] text-gray-300 sticky top-0 h-screen flex-col hidden md:flex">
         <div class="px-5 py-5 border-b border-white/10 shrink-0">
           <span class="text-lg font-semibold flex items-center gap-2">
-            <?php /* Drop your RedeemerHub logo at images/redeemerhub_logo.svg (or .png) — it appears here; if the file is missing nothing breaks. */ ?>
+            <?php ?>
             <img src="../images/redeemerhub_logo.svg" alt="" class="h-7 w-auto" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='../images/redeemerhub_logo.png';}else{this.remove();}">
-            <span><span class="text-logo-green">HRSK</span>
-            <span class="text-logo-blue"> • RedeemerHub</span></span>
+            <span class="text-logo-blue"> RedeemerHub </span></span>
           </span>
         </div>
         <div class="px-5 py-4 flex items-center gap-3 border-b border-white/10 shrink-0">
@@ -425,7 +396,7 @@ function render_shell(array $options): void {
       <div class="flex-1 min-w-0">
         <div class="border-b border-gray-200 bg-white px-6 md:px-8 py-3">
           <?php
-            // Breadcrumb: Role (home) > Group > Page > (Detail). Role links to that role's home page.
+            // BREADCRUMB
             $homeHref = '../' . role_home_path(strtolower($userRole) === 'parent' ? 'student' : strtolower($userRole));
             $crumbs = [['label' => $displayRole, 'href' => $homeHref]];
             if (!empty($options['breadcrumbs'])) {

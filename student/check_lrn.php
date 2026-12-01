@@ -1,5 +1,5 @@
 <?php
-// Live LRN duplicate check used by the Enrollment form. Returns {"exists": true|false}.
+// check_lrn.php - LRN duplicate check
 require_once __DIR__ . '/../includes/auth.php';
 
 header('Content-Type: application/json');

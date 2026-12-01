@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 
-// Calendar events data
+// EVENTS DATA
 $events = [
   [
     'date' => '2027-05-01',
@@ -24,7 +24,7 @@ $events = [
   ],
 ];
 
-// Category styling
+// CATEGORY STYLES
 $categoryStyles = [
   'Enrollment' => ['dot' => 'bg-primary', 'badgeBg' => 'bg-blue-50', 'badgeText' => 'text-primary'],
   'Finance' => ['dot' => 'bg-forest', 'badgeBg' => 'bg-status-green-bg', 'badgeText' => 'text-status-green-text'],
@@ -34,14 +34,14 @@ $categoryStyles = [
 
 $monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-// Handle month navigation via POST
+// MONTH NAVIGATION
 $viewYear = $_POST['viewYear'] ?? $_SESSION['calendarYear'] ?? 2027;
-$viewMonth = $_POST['viewMonth'] ?? $_SESSION['calendarMonth'] ?? 4; // 0-indexed, 4 = May
+$viewMonth = $_POST['viewMonth'] ?? $_SESSION['calendarMonth'] ?? 4;
 
 $_SESSION['calendarYear'] = $viewYear;
 $_SESSION['calendarMonth'] = $viewMonth;
 
-// Build calendar grid
+// CALENDAR GRID
 $firstDayOfMonth = (int)date('w', mktime(0, 0, 0, $viewMonth + 1, 1, $viewYear));
 $daysInMonth = (int)date('t', mktime(0, 0, 0, $viewMonth + 1, 1, $viewYear));
 $daysInPrevMonth = (int)date('t', mktime(0, 0, 0, $viewMonth, 1, $viewYear));
@@ -60,13 +60,13 @@ for ($day = 1; $day <= $daysInMonth; $day++) {
   $cells[] = ['day' => $day, 'inCurrentMonth' => true, 'dateKey' => "$viewYear-$mm-$dd"];
 }
 
-// Next month days to fill grid
+// NEXT MONTH DAYS
 $nextMonthDays = (7 - (count($cells) % 7)) % 7;
 for ($day = 1; $day <= $nextMonthDays; $day++) {
   $cells[] = ['day' => $day, 'inCurrentMonth' => false, 'dateKey' => ''];
 }
 
-// Map events by date
+// EVENTS BY DATE
 $eventsByDate = [];
 foreach ($events as $e) {
   if (!isset($eventsByDate[$e['date']])) {
@@ -199,7 +199,7 @@ ob_start();
 </div>
 
 <?php
-// Handle event modal selection
+// EVENT MODAL
 $selectedEvent = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['selectedEvent'])) {
   $selectedEvent = [
@@ -212,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['selectedEvent'])) {
 
 $pageContent = ob_get_clean();
 
-// Add event modal to page content if selected
+// APPEND MODAL
 if ($selectedEvent) {
   $styles = $categoryStyles[$selectedEvent['category']] ?? $categoryStyles['Academics'];
   $displayDate = date('l, F j, Y', strtotime($selectedEvent['date']));

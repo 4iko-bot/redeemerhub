@@ -1,5 +1,5 @@
 <?php
-// Fees & Scholarships — one home for the fee schedule, scholarship programs and scholarship applications.
+// finance.php - fees & scholarships hub
 $allowedRoles = ['principal', 'treasury'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';

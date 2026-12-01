@@ -20,9 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($values as $key => $_) {
         $values[$key] = trim($_POST[$key] ?? '');
     }
-    // Only parents/guardians may self-register, so the person submitting
-    // enrollment documents is a legal guardian. Student accounts (SHS) are
-    // created by the school, never through this form.
+
     $values['role'] = 'parent';
     $password        = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirmPassword'] ?? '';
@@ -67,8 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_role'] = $values['role'];
         $_SESSION['user_name'] = $values['firstName'];
         $_SESSION['user_last_name'] = $values['lastName'];
-        // No child linked yet — enrollment.php detects this and starts the
-        // "add a child" flow instead of trying to load an existing record.
+        // NO CHILD LINKED
+
         $_SESSION['active_student_id'] = null;
 
         header('Location: student/enrollment.php');
@@ -230,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <script>
 
-  // Show/hide password toggles
+  // PASSWORD TOGGLES
   document.querySelectorAll('.toggle-password').forEach(function (toggleBtn) {
     const input = document.getElementById(toggleBtn.dataset.target);
     const eyeOpen = toggleBtn.querySelector('.eye-open');

@@ -12,7 +12,7 @@ $steps = [
   ['label' => 'Confirmation'],
 ];
 $gradeLevels = get_grade_level_names();
-$shsGrades = get_strand_grade_names();   // Grade 11/12: cluster is assigned after the career interview
+$shsGrades = get_strand_grade_names();   // SHS GRADES
 $inputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $disabledInputClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary';
 $selectClass = 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary appearance-none pr-10';
@@ -27,7 +27,7 @@ function calculateAge($birthDateStr) {
   return $age >= 0 ? $age : null;
 }
 
-// Saves or clears one guardian row (father/mother/guardian) for a student.
+// SAVE GUARDIAN
 function upsertGuardian(PDO $pdo, int $studentId, string $relationship, ?string $name, ?string $occupation, ?string $contact): void {
     $existing = $pdo->prepare('SELECT guardian_id FROM guardians WHERE guardian_student_id = ? AND guardian_relationship = ?');
     $existing->execute([$studentId, $relationship]);
@@ -51,7 +51,7 @@ function upsertGuardian(PDO $pdo, int $studentId, string $relationship, ?string 
 
 $currentSy = get_current_school_year($pdo);
 
-// "Switch" button in the Your Children panel at the bottom of this page.
+// SWITCH CHILD
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['switch_to'])) {
     set_active_student($pdo, $loggedInUserId, (int) $_POST['switch_to']);
     header('Location: enrollment.php');
@@ -67,16 +67,16 @@ $guardianRows = ['father' => null, 'mother' => null, 'guardian' => null];
 
 $isStudentRole = strtolower($loggedInUserRole) === 'student';
 
-// A student account only ever represents the one person signed in — it
-// should never see the "pick a child" screen. If it has no student record
-// yet, drop it straight into a blank form for itself (as if ?new=1 was
-// passed) instead of redirecting through select_student.php.
+// STUDENT ACCOUNT MODE
+
+
+
 if (!$newChildMode && empty(get_linked_students($pdo, $loggedInUserId))) {
-    $newChildMode = true; // no child yet (student OR parent): show the blank form right away
+    $newChildMode = true;
 }
 
-// A student account can only ever register itself once — if it already has
-// a linked record, "new child" mode doesn't apply; just go edit that record.
+// SINGLE RECORD FOR STUDENT ACCOUNT
+
 if ($newChildMode && $isStudentRole && !empty(get_linked_students($pdo, $loggedInUserId))) {
     $newChildMode = false;
 }
@@ -148,8 +148,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (isset($_POST['save_record'])) {
-        // Closed period: stop NEW applications (no record yet, or still a draft).
-        // Already-submitted applications can keep being corrected and processed.
+        // ENROLLMENT CLOSED CHECK
+
         if (!$enrollmentOpen && (!$enrollment || $enrollment['enrollment_status'] === 'draft')) {
             $errors[] = enrollment_closed_message($currentSy) . ' New applications are not being accepted.';
         }
@@ -179,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($formData['motherName'] !== '' && $formData['motherOccupation'] === '') $errors[] = "Mother's occupation is required.";
 
         if (empty($errors)) {
-            // No duplicates: the LRN may not belong to ANY other student (this child's own record is fine).
+            // DUPLICATE LRN CHECK
             $dupe = $pdo->prepare('SELECT student_id FROM students WHERE student_lrn = ? AND student_id <> ? LIMIT 1');
             $dupe->execute([$formData['lrn'], (int) $studentId]);
             if ($dupe->fetch()) {
@@ -217,8 +217,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                 }
 
-                // Grade 11/12: the cluster is NOT picked here. It is assigned by the school after the career interview.
-                // Other grades: no cluster, no interview.
+                // STRAND/INTERVIEW BY GRADE
+
                 $keepStrand = $isShsSave ? ($enrollment['enrollment_strand'] ?? null) : null;
                 $oldIv = $enrollment['enrollment_interview_status'] ?? 'not_required';
                 $newIv = $isShsSave ? ($oldIv === 'not_required' ? 'pending' : $oldIv) : 'not_required';
@@ -420,14 +420,14 @@ ob_start();
 </div>
 <script>
   (function () {
-    // Occupation is required for any parent whose name is filled in.
+    // PARENT OCCUPATION REQUIRED
     ['father', 'mother'].forEach(function (p) {
       var n = document.getElementById(p + 'Name'), o = document.getElementById(p + 'Occupation');
       if (!n || !o) return;
       function sync() { o.required = n.value.trim() !== ''; }
       n.addEventListener('input', sync); sync();
     });
-    // Live duplicate-LRN warning.
+    // LRN DUPLICATE WARNING
     var lrn = document.getElementById('lrnField'), warn = document.getElementById('lrnWarn'), t;
     if (lrn) lrn.addEventListener('input', function () {
       clearTimeout(t);
@@ -442,7 +442,7 @@ ob_start();
           }).catch(function () {});
       }, 300);
     });
-    // Age updates as soon as a birth date is picked.
+    // AGE FROM BIRTH DATE
     var birth = document.getElementById('birthDate');
     var ageField = document.getElementById('ageField');
     function updateAge() {
@@ -456,7 +456,7 @@ ob_start();
     birth.addEventListener('input', updateAge);
     birth.addEventListener('change', updateAge);
 
-    // The intended course only applies to Grade 11/12; toggled in place, no page reload.
+    // INTENDED COURSE TOGGLE
     var grade = document.getElementById('gradeLevel');
     var wrap = document.getElementById('courseWrap');
     var course = document.getElementById('intendedCourse');
@@ -469,7 +469,7 @@ ob_start();
     }
     grade.addEventListener('change', toggleStrand);
 
-    // At least one parent/guardian name is required.
+    // PARENT NAME REQUIRED
     var names = ['fatherName', 'motherName', 'guardianName'].map(function (n) { return document.querySelector('[name="' + n + '"]'); });
     var errBox = document.getElementById('guardianError');
     function hasGuardian() { return names.some(function (el) { return el.value.trim() !== ''; }); }

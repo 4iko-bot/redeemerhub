@@ -12,8 +12,8 @@ $statusFilter = $_GET['status'] ?? '';
 $dateFrom = $_GET['date_from'] ?? '';
 $dateTo = $_GET['date_to'] ?? '';
 
-// Show the CHILD's name (the one actually being paid for) with the paying
-// account's email alongside it for contact purposes.
+// CHILD NAME + ACCOUNT EMAIL
+
 $sql = "SELECT p.*, u.user_email,
                s.student_first_name, s.student_last_name
         FROM payments p

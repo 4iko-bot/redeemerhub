@@ -1,5 +1,5 @@
 <?php
-// includes/db.php — database connection setup
+// includes/db.php - database connection
 
 $host     = "localhost";
 $dbName   = "redeemerhub_db";

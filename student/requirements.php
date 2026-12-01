@@ -6,10 +6,10 @@ require_once __DIR__ . '/../includes/school.php';
 
 $currentSy = get_current_school_year($pdo);
 
-// Resolve without forcing a redirect — we want to show the checklist even
-// before the Registration Form is done, so people can see what to prepare.
-// A genuine "which child" ambiguity (a parent with 2+ linked children and no
-// active choice) still needs the picker; "haven't registered yet" doesn't.
+// RESOLVE STUDENT
+
+
+
 $studentId = resolve_active_student($pdo, $loggedInUserId);
 $student = null;
 $enrollment = null;
@@ -25,9 +25,9 @@ if ($studentId !== null) {
     $student = $studentStmt->fetch();
 
     if (!$student) {
-        // Data integrity edge case (active_student_id pointed at a row that
-        // no longer exists) — fall back to the locked preview below rather
-        // than bouncing away.
+        // MISSING STUDENT FALLBACK
+
+
         clear_active_student();
         $studentId = null;
     } else {
@@ -47,8 +47,8 @@ $docConfig = [
     'waiver' => ['title' => 'Waiver Request of Document', 'description' => 'Request Letter to waiver required documents', 'status' => 'optional'],
 ];
 
-// If a document changes after the application was already approved,
-// Admissions needs to see it again.
+// RESET REVIEW ON CHANGE
+
 function revertApprovalIfNeeded(PDO $pdo, int $enrollmentId): void {
     $stmt = $pdo->prepare('SELECT enrollment_status FROM enrollments WHERE enrollment_id = ?');
     $stmt->execute([$enrollmentId]);
@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $docType = $_POST['doc_type'] ?? '';
 
-    // Final step: the family submits the application (form + all required documents) to Admissions.
+    // SUBMIT APPLICATION
     if ($action === 'submit_application') {
         if (!in_array($enrollment['enrollment_status'], ['draft', 'rejected'], true)) {
             header('Location: requirements.php');
@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $delete->execute([$existingRow['doc_id']]);
         }
 
-        // Taking a required document away after submitting/approval means the application is incomplete again.
+        // INCOMPLETE AFTER REMOVE
         if (in_array($docType, ENROLLMENT_REQUIRED_DOC_TYPES, true)) {
             $pdo->prepare('UPDATE enrollments SET enrollment_status = "draft", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL WHERE enrollment_id = ? AND enrollment_status IN ("submitted","approved")')
                 ->execute([$enrollment['enrollment_id']]);
@@ -198,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$registrationComplete = (bool) $enrollment; // form saved (as draft or later) unlocks uploads
+$registrationComplete = (bool) $enrollment;
 $appStatus = $enrollment['enrollment_status'] ?? null;
 
 //THIS CHILD'S UPLOADED DOCS FOR THIS ENROLLMENT =====

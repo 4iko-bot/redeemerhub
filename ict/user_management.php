@@ -41,8 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = 'That email is already registered to a staff account.';
             }
         }
-        // Staff/parent/student accounts share the login form and are matched
-        // by email — block a staff email from colliding with a parent/student one.
+        // EMAIL COLLISION CHECK
+
         if (empty($errors)) {
             $dupeUser = $pdo->prepare('SELECT user_id FROM users WHERE user_email = ? LIMIT 1');
             $dupeUser->execute([$email]);
@@ -159,10 +159,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (user_owns_student($pdo, $userId, (int) $match['student_id'])) {
                 $errors[] = 'That student is already linked to this account.';
             } else {
-                // link_student_to_user() also sets active_student_id in the
-                // session, but that's meaningless here — it's this staff
-                // member's session, not the parent/student's — so it's
-                // harmless, just a no-op side effect for this call site.
+                // LINK STUDENT
+
+
+
                 link_student_to_user($pdo, $userId, (int) $match['student_id'], $relationship);
                 $message = 'Linked ' . htmlspecialchars($match['student_first_name'] . ' ' . $match['student_last_name']) . ' (LRN ' . htmlspecialchars($match['student_lrn']) . ') to the account.';
             }
@@ -188,7 +188,7 @@ if (!in_array($statusFilter, ['active', 'inactive'], true)) {
     $statusFilter = '';
 }
 
-// Role filter (staff tab) and account-type filter (parent/student tab).
+// ROLE / TYPE FILTERS
 $userRoleOptions = array_values(array_filter(
     $pdo->query('SELECT DISTINCT user_role FROM users ORDER BY user_role')->fetchAll(PDO::FETCH_COLUMN)
 ));
@@ -201,9 +201,9 @@ if ($tab !== 'accounts' || !in_array($typeFilter, $userRoleOptions, true)) {
     $typeFilter = '';
 }
 
-// Sorting — only whitelisted keys ever reach the SQL.
-// Each column is [sql column, mode]: 'dir' = follow the chosen direction,
-// 'inv' = inverted (so "ascending" status means Active first), 'asc' = fixed tie-breaker.
+// SORTING
+
+
 $staffSortMap = [
     'name'   => [['staff_last_name', 'dir'], ['staff_first_name', 'dir']],
     'email'  => [['staff_email', 'dir']],
@@ -268,7 +268,7 @@ if ($tab === 'staff') {
     $staffList = $staffStmt->fetchAll();
 }
 
-// ===== PARENT/STUDENT ACCOUNT LIST (with linked-children count) =====
+// ===== PARENT/STUDENT ACCOUNT LIST =====
 $userList = [];
 if ($tab === 'accounts') {
     $userSql = 'SELECT u.*, COUNT(us.us_student_id) AS child_count
@@ -293,7 +293,7 @@ if ($tab === 'accounts') {
     $userList = $userStmt->fetchAll();
 }
 
-// ===== LINKED CHILDREN, per account shown above (for the link/unlink modal) =====
+// ===== LINKED CHILDREN =====
 $linkedChildrenByUser = [];
 if ($tab === 'accounts' && !empty($userList)) {
     $ids = array_column($userList, 'user_id');
@@ -311,7 +311,7 @@ if ($tab === 'accounts' && !empty($userList)) {
     }
 }
 
-// Totals for the tab badges (always unfiltered).
+// TAB TOTALS
 $staffTotal = (int) $pdo->query('SELECT COUNT(*) FROM staff')->fetchColumn();
 $userTotal  = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
 
@@ -325,7 +325,7 @@ $hasFilters = $search !== '' || $statusFilter !== '' || $roleFilter !== '' || $t
 $shownCount = ($tab === 'staff') ? count($staffList) : count($userList);
 $totalCount = ($tab === 'staff') ? $staffTotal : $userTotal;
 
-// ----- URL helpers: keep search/filters/sort when clicking tabs & column headers -----
+// URL HELPERS
 $baseParams = [
     'tab'    => $tab,
     'search' => $search,
@@ -347,7 +347,7 @@ $sortUrl = function (string $key) use ($sortKey, $sortDir, $url): string {
     return $url(['sort' => $key, 'dir' => $nextDir]);
 };
 
-// Renders one clickable, sortable <th> with an up/down indicator.
+// SORTABLE HEADER
 $sortableTh = function (string $key, string $label) use ($sortKey, $sortDir, $sortUrl): void {
     $isActive = ($sortKey === $key);
     $ariaSort = $isActive ? ($sortDir === 'asc' ? 'ascending' : 'descending') : 'none';

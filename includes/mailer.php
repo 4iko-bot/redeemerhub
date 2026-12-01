@@ -1,18 +1,18 @@
 <?php
-// includes/mailer.php — one place the system sends email from.
-// Every message is also written to `email_log`, so staff can see what was sent and
-// the portal can show the same text even if the mail server isn't set up yet.
-// To switch to real SMTP later (PHPMailer, Gmail, etc.), only send_system_email() has to change.
+// includes/mailer.php - system email
 
-// Email sending is OFF until an SMTP service is set up. While off, messages are only saved to `email_log`
-// (parents still see the same details in the portal). Set to true once real sending is configured.
+
+
+
+// EMAIL SWITCH
+
 const MAIL_ENABLED = false;
 
 const MAIL_FROM_ADDRESS = 'no-reply@redeemerhub.local';
 const MAIL_FROM_NAME    = 'HRSK RedeemerHub';
 
-// Returns true when the mail server accepted the message. A false does NOT mean the
-// action failed — callers should still treat the portal notice as the source of truth.
+// SEND EMAIL
+
 function send_system_email(PDO $pdo, string $to, string $subject, string $body, ?int $enrollmentId = null): bool {
     $sent = false;
     if (MAIL_ENABLED && filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -31,13 +31,13 @@ function send_system_email(PDO $pdo, string $to, string $subject, string $body, 
     return $sent;
 }
 
-// "Monday, November 23, 2026" / "8:00 AM – 11:00 AM"
+// DATE/TIME FORMAT
 function format_interview_when(array $w): string {
     return date('l, F j, Y', strtotime($w['iw_date'])) . ', '
          . date('g:i A', strtotime($w['iw_start'])) . ' – ' . date('g:i A', strtotime($w['iw_end']));
 }
 
-// The message parents get when their child is given an interview slot.
+// INTERVIEW EMAIL BODY
 function build_interview_email(array $student, array $window): array {
     $name = trim($student['student_first_name'] . ' ' . $student['student_last_name']);
     $subject = 'Senior High interview schedule for ' . $name;

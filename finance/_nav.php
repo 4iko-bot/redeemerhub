@@ -1,6 +1,5 @@
 <?php
 // finance/_nav.php — the shared tab bar for the Fees & Scholarships module.
-// Every page in the module shows it right under its header, so the four sections feel like one place.
 
 function finance_tabs(string $active, string $role): string {
     $isPrincipal = in_array($role, ['principal', 'ict_head'], true);

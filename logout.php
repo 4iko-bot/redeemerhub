@@ -1,5 +1,5 @@
 <?php
-// logout.php — destroy user session
+// logout.php
 session_start();
 $_SESSION = [];
 session_destroy();

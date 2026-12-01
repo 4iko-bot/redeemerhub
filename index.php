@@ -1,5 +1,5 @@
 <?php
-// index.php - Homepage meoew
+// index.php - Homepage
 ?>
 <!DOCTYPE html>
 <html lang="en" class="h-full antialiased">
@@ -7,12 +7,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RedeemerHub — Holy Redeemer School of Kalookan</title>
-  <!-- Google Font: Inter (matches next/font/google Inter in your layout.tsx) -->
+  <!-- Google Font: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <!-- Tailwind -->
+  <!-- Tailwind css -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -76,7 +76,6 @@
           alt="Holy Redeemer School of Kalookan logo"
           class="w-full h-full object-cover">
       </div>
-      <!-- RedeemerHub logo: put your file at images/redeemerhub_logo.svg (or .png). If it's missing, the text shows instead. -->
       <img src="images/redeemerhub_logo.svg" alt="RedeemerHub" class="h-8 w-auto"
            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='images/redeemerhub_logo.png';}else{this.remove();document.getElementById('brandText').classList.remove('hidden');}">
       <span id="brandText" class="hidden text-xl font-semibold text-primary">RedeemerHub</span>
@@ -119,7 +118,6 @@
       </div>
 
       <!-- Right: hero image -->
-      <!-- TODO: replace src with the actual school photo if you swap it later -->
       <div class="relative w-full h-full min-h-[280px] rounded-xl overflow-hidden bg-gray-200 shadow-xl">
         <img
           src="images/hrsk_front.jpg"
@@ -129,7 +127,7 @@
     </div>
   </section>
 
-  <!--HOW ENROLLMENT WORKS + WHAT WE OFFER (one continuous gradient)-->
+  <!--HOW IT WORKS + WHAT WE OFFER-->
   <section id="how-it-works" class="bg-gradient-to-b from-[#2E6BB0] via-[#1E5FA8] to-[#0d3a75] py-16 px-6 md:px-12">
     <div class="max-w-6xl mx-auto">
       <h2 class="text-2xl md:text-3xl font-bold text-white text-center mb-10">
@@ -213,7 +211,7 @@
             </div>
             <h3 class="font-semibold text-gray-900">SHS Clusters</h3>
           </div>
-          <p class="text-sm text-gray-600">Five clusters to choose from: Edu-Bus-Tec, Edu-Soc-Tec, Edu-TVL, Edu-Sci-Tec and Edu-Eng-Tec. A short career interview helps place each student.</p>
+          <p class="text-sm text-gray-600">SHS clusters are designed to align with students’ interests and career aspirations, with placement guided by a brief career interview.</p>
         </div>
 
         <!-- Holistic Development -->
@@ -280,7 +278,7 @@
         </span>
       </div>
 
-      <!-- Column 2: two fixed rows, always right-aligned -->
+      <!-- Column 2: two fixed rows -->
       <div class="flex flex-col items-center md:items-end gap-1.5 w-full">
 
         <!-- Row 1: address + phone -->

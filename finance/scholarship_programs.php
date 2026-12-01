@@ -7,9 +7,7 @@ require_once __DIR__ . '/_nav.php';
 $message = '';
 $errors = [];
 
-// Requirement presets shown as checkboxes: whatever labels have already been
-// used on any scholarship, so the list grows with real usage instead of
-// staying a fixed guess. A small starter set covers a brand-new install.
+// REQUIREMENT PRESETS
 $existingLabels = $pdo->query('SELECT DISTINCT screq_label FROM scholar_requirements ORDER BY screq_label')->fetchAll(PDO::FETCH_COLUMN);
 $starterLabels = ['Report Card (Form 138)', 'Certificate of Good Moral Character', 'Birth Certificate (PSA)', 'Certificate of Indigency', 'Barangay Certificate of Residency', '2x2 ID Photo'];
 $presetLabels = array_values(array_unique(array_merge($existingLabels, $starterLabels)));
@@ -25,8 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $deadline = trim($_POST['deadline'] ?? '');
         $tags = trim($_POST['tags'] ?? '');
 
-        // requirements[] holds both the checked presets and any custom labels
-        // added client-side — both arrive the same way, so no special-casing.
+
         $requirements = array_values(array_unique(array_filter(array_map('trim', $_POST['requirements'] ?? []))));
 
         if ($title === '') $errors[] = 'A scholarship title is required.';
@@ -87,9 +84,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'remove_requirement') {
         $screqId = (int) ($_POST['screq_id'] ?? 0);
         if ($screqId) {
-            // Don't orphan a requirement that an applicant has already uploaded
-            // a file against — that file would become undeletable dead weight,
-            // and the applicant's submission would silently lose a document.
+            // REMOVE REQUIREMENT CHECK
+
+
             $usedStmt = $pdo->prepare('SELECT COUNT(*) FROM scholarship_app_files WHERE scholappfile_req_id = ?');
             $usedStmt->execute([$screqId]);
             $usedCount = (int) $usedStmt->fetchColumn();
@@ -113,8 +110,6 @@ foreach ($reqStmt->fetchAll() as $req) {
     $requirementsBySchol[$req['screq_schol_id']][] = $req;
 }
 
-// How many applicants have used each requirement, so the UI can explain why
-// a Remove button is disabled instead of just failing silently.
 $reqUsage = [];
 $usageStmt = $pdo->query('SELECT scholappfile_req_id, COUNT(*) AS cnt FROM scholarship_app_files GROUP BY scholappfile_req_id');
 foreach ($usageStmt->fetchAll() as $row) {
@@ -275,7 +270,7 @@ ob_start();
   </div>
 </div>
 
-<!--EDIT MODAL (details only — requirements are managed per-card above)-->
+<!--EDIT MODAL-->
 <div id="editModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
   <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <div class="flex items-start justify-between mb-4">

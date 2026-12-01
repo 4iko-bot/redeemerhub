@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$ids) {
             $errors[] = 'Tick at least one student to add.';
         } else {
-            // Only enrolled, unplaced students of the same year/grade/strand can be added.
+            // ADD UNPLACED STUDENT
             $upd = $pdo->prepare(
                 "UPDATE enrollments SET enrollment_section_id = ?
                  WHERE enrollment_id = ? AND enrollment_sy_id = ? AND enrollment_standing = 'enrolled'

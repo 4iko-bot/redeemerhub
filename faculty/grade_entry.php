@@ -1,5 +1,5 @@
 <?php
-// Grade entry — a teacher encodes one term's grades for one subject in one section.
+// grade_entry.php - grading module
 $allowedRoles = ['faculty'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';

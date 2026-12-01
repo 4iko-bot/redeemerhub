@@ -1,5 +1,5 @@
 <?php
-// Assessment step: Admissions review, and (Grade 11/12 only) the career interview.
+// assessment.php - assessment step
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/enrollment.php';

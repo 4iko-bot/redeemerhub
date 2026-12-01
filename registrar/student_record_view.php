@@ -4,14 +4,14 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 
 $studentId = (int) ($_GET['id'] ?? 0);
-$from = $_GET['from'] ?? 'records'; // 'enrolled' or 'records' — controls breadcrumb/back target
+$from = $_GET['from'] ?? 'records'; // BACK TARGET
 $backHref = $from === 'enrolled' ? 'enrolled_students.php' : 'student_records.php';
 $backLabel = $from === 'enrolled' ? 'Enrolled Students' : 'Student Records';
 
 $message = '';
 
-// Resolve this student's most recent enrollment row (any school year) —
-// that's what "current status" means on an archive page like this one.
+// LATEST ENROLLMENT
+
 function getLatestEnrollment(PDO $pdo, int $studentId) {
     $stmt = $pdo->prepare(
         'SELECT * FROM enrollments WHERE enrollment_student_id = ? ORDER BY enrollment_sy_id DESC LIMIT 1'
@@ -86,8 +86,8 @@ if ($enrollment) {
     $latestPayment = $payStmt->fetch();
 }
 
-// Merge into a single $student array so the render section below (which
-// mirrors the old enrollment_records field layout) needs minimal changes.
+// MERGED STUDENT ARRAY
+
 $student = array_merge($studentRow, [
     'user_email' => $submitterEmail,
     'enrec_status' => $enrollment['enrollment_status'] ?? 'draft',

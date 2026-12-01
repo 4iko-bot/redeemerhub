@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($endDate <= $startDate) {
             $errors[] = 'The end date must be after the start date.';
         } else {
-            // Label is derived from the dates so it can't drift out of sync, e.g. 2027-2028.
+
             $label = $startOk->format('Y') . '-' . $endOk->format('Y');
             if ($startOk->format('Y') === $endOk->format('Y')) {
                 $errors[] = 'A school year should span two calendar years (e.g. June 2027 to May 2028).';
@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($makeCurrent) {
                     $pdo->exec('UPDATE school_years SET sy_is_current = 0');
                 }
-                // New years start with enrollment CLOSED until staff opens it.
+
                 $ins = $pdo->prepare('INSERT INTO school_years (sy_label, sy_start_date, sy_end_date, sy_is_current) VALUES (?, ?, ?, ?)');
                 $ins->execute([$label, $startDate, $endDate, $makeCurrent ? 1 : 0]);
                 $pdo->commit();

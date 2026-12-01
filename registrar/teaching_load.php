@@ -1,5 +1,5 @@
 <?php
-// Teaching Load — who teaches which subject in each section (Registrar / Principal).
+// teaching_load.php - teaching load
 $allowedRoles = ['registrar', 'principal'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';

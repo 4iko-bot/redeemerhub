@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'delete_subject') {
         $id = (int) ($_POST['subject_id'] ?? 0);
         try {
-            $pdo->prepare('DELETE FROM subjects WHERE subject_id = ?')->execute([$id]); // curriculum rows cascade
+            $pdo->prepare('DELETE FROM subjects WHERE subject_id = ?')->execute([$id]);
             $message = 'Subject deleted (and removed from every grade level).';
         } catch (PDOException $ex) {
             $errors[] = 'This subject already has recorded grades, so it can\'t be deleted. Deactivate it instead.';

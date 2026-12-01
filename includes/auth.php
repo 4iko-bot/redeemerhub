@@ -1,17 +1,10 @@
 <?php
-// includes/auth.php — login check + role check + "home page for each role". One file for every page.
-//
-// Just require it at the top of a page. Who may open the page depends on its folder:
-//   student/   → parents and students only
-//   shared/    → anyone signed in
-//   any other  → staff (admissions/, registrar/, treasury/, …); set $allowedRoles = ['registrar']; BEFORE requiring
-//                this file to limit the page to certain roles. The ICT Head (super admin) can open every staff page.
+// includes/auth.php - login + role check
+
 
 require_once __DIR__ . '/db.php';
 
 // ===== Role home pages =====
-// includes/role_home.php — the "home" page for each role, relative to the site root.
-// Used by login.php (after sign-in) and allow_role.php (when someone opens a page their role isn't allowed to see)
 
 function role_home_path(string $role): string {
     switch ($role) {
@@ -35,7 +28,7 @@ function role_home_path(string $role): string {
 }
 
 // ===== Deactivated accounts =====
-// includes/account_active.php — logs out anyone whose account has been deactivated or deleted
+
 function enforce_account_active(PDO $pdo, string $accountType, int $accountId): void {
     if ($accountType === 'staff') {
         $stmt = $pdo->prepare('SELECT staff_is_active FROM staff WHERE staff_id = ? LIMIT 1');
@@ -43,7 +36,7 @@ function enforce_account_active(PDO $pdo, string $accountType, int $accountId): 
         $stmt = $pdo->prepare('SELECT user_is_active FROM users WHERE user_id = ? LIMIT 1');
     }
     $stmt->execute([$accountId]);
-    $flag = $stmt->fetchColumn(); // false if the row no longer exists
+    $flag = $stmt->fetchColumn();
 
     if ($flag === false || (int) $flag !== 1) {
         $_SESSION = [];
@@ -54,7 +47,7 @@ function enforce_account_active(PDO $pdo, string $accountType, int $accountId): 
 }
 
 // ===== The check itself =====
-// (login.php defines AUTH_FUNCTIONS_ONLY to borrow role_home_path() without running the check)
+
 if (!defined('AUTH_FUNCTIONS_ONLY')) {
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -70,7 +63,7 @@ if (empty($_SESSION['user_id']) || empty($_SESSION['user_type'])
     exit;
 }
 
-// Kick the person out right away if their account was deactivated while logged in.
+// DEACTIVATED CHECK
 enforce_account_active($pdo, $_SESSION['user_type'], (int) $_SESSION['user_id']);
 
 $loggedInUserId       = $_SESSION['user_id'];

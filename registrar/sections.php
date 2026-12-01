@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $strandVal = $strand !== '' ? $strand : null;
             $advVal = $adv ?: null;
             if ($id) {
-                // Changing grade/strand would strand already-placed students, so block it when the section has students.
+                // BLOCK GRADE/STRAND CHANGE
                 $old = $pdo->prepare('SELECT section_grade_level, section_strand FROM sections WHERE section_id = ? AND section_sy_id = ?');
                 $old->execute([$id, $syId]);
                 $o = $old->fetch();
@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Section deleted. Its students are unplaced again.';
     }
 
-    // Spread every enrolled, unplaced student across the sections of their grade/strand, smallest section first.
+    // AUTO-DISTRIBUTE
     if ($action === 'auto_assign') {
         $secs = $pdo->prepare('SELECT s.section_id, s.section_grade_level, s.section_strand, (SELECT COUNT(*) FROM enrollments e WHERE e.enrollment_section_id = s.section_id) AS n FROM sections s WHERE s.section_sy_id = ?');
         $secs->execute([$syId]);

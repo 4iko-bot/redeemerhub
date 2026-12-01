@@ -15,7 +15,7 @@ if ($studentId !== null) {
     $enrollment = $stmt->fetch();
 }
 
-// Enrolled: show the printable certificate on its own page.
+// ENROLLED: PRINTABLE COR
 if ($enrollment && $enrollment['enrollment_standing'] === 'enrolled') {
     $data = load_cor_data($pdo, (int) $enrollment['enrollment_id']);
     if ($data) {
@@ -24,7 +24,7 @@ if ($enrollment && $enrollment['enrollment_standing'] === 'enrolled') {
     }
 }
 
-// Not enrolled yet: explain what's missing, inside the normal layout.
+// NOT ENROLLED
 ob_start();
 ?>
 <div class="<?= UI_PAGE ?>">

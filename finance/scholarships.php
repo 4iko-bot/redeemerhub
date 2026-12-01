@@ -39,9 +39,9 @@ if ($scholFilter > 0) {
     $params[] = $scholFilter;
 }
 
-// Pending applications surface first (oldest first, so the queue is fair);
-// already-decided ones sort newest-first since order no longer matters once
-// they're resolved.
+// SORT: PENDING FIRST
+
+
 $sql .= " ORDER BY
     CASE WHEN sa.scholapp_status = 'pending' THEN 0 ELSE 1 END,
     CASE WHEN sa.scholapp_status = 'pending' THEN sa.scholapp_id END ASC,

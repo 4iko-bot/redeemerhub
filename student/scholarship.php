@@ -21,7 +21,7 @@ foreach ($reqStmt->fetchAll() as $req) {
     $requirementsBySchol[$req['screq_schol_id']][] = $req;
 }
 
-// This child's applications for this school year's enrollment
+// APPLICATIONS
 $applications = [];
 if ($enrollment) {
     $appStmt = $pdo->prepare('SELECT * FROM scholarship_applications WHERE scholapp_enrollment_id = ?');

@@ -11,7 +11,7 @@ $categories = ['tuition' => 'Tuition (part of the payment plan)', 'books' => 'Bo
 $message = '';
 $errors = [];
 
-// Which school year are we editing? Defaults to the current one.
+//SCHOOL YEAR EDIT
 $years = $pdo->query('SELECT sy_id, sy_label, sy_is_current FROM school_years ORDER BY sy_start_date DESC')->fetchAll();
 $currentSy = get_current_school_year($pdo);
 $syId = (int) ($_GET['sy'] ?? $_POST['sy_id'] ?? $currentSy['sy_id']);
@@ -106,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($errors) && abs(array_sum(array_column($rows, 'pct')) - 100) > 0.001) {
             $errors[] = 'Installment percentages must add up to exactly 100% (currently ' . rtrim(rtrim(number_format(array_sum(array_column($rows, 'pct')), 2), '0'), '.') . '%).';
         }
-        // Payments are tied to installment numbers, so never shrink the plan below one that already has payments.
+
         if (empty($errors)) {
             $maxUsed = $pdo->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING(p.paym_fee_type, 13) AS UNSIGNED)), 0)
                                       FROM payments p JOIN enrollments e ON e.enrollment_id = p.paym_enrollment_id
@@ -153,7 +153,7 @@ $planStmt->execute([$syId]);
 $plan = $planStmt->fetchAll();
 if (!$plan) $plan[] = ['pi_label' => 'Downpayment', 'pi_due_date' => null, 'pi_percent' => ''];
 
-// Per-grade tuition totals (what a parent will be assessed)
+// TUITION TOTALS PER GRADE
 $totals = [];
 foreach ($gradeLevels as $g) {
     $sum = array_sum(array_column(get_tuition_fees($pdo, $syId, $g), 'fee_amount'));
@@ -220,7 +220,7 @@ ob_start();
   </div>
 
   <div class="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
-    <!-- LEFT: fees + tuition per grade -->
+    <!-- FEES + TUITION PER GRADE -->
     <div class="space-y-6 min-w-0">
       <div class="<?= UI_CARD ?> overflow-hidden">
         <div class="p-6 pb-4">
@@ -284,7 +284,7 @@ ob_start();
       </div>
     </div>
 
-    <!-- RIGHT: payment plan + price lists -->
+    <!-- PAYMENT PLAN + PRICE LISTS -->
     <div class="space-y-6 min-w-0">
       <form method="POST" class="<?= UI_CARD_BODY ?>" id="planForm">
         <h2 class="<?= UI_H2 ?> mb-1">Payment plan</h2>

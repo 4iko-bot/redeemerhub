@@ -4,7 +4,7 @@ require_once __DIR__ . '/../includes/layout.php';
 
 $staffRoles = ['admissions', 'treasury', 'registrar', 'faculty', 'principal', 'ict_head', 'guidance'];
 $isStaff = in_array($loggedInUserRole, $staffRoles, true);
-// Admissions can read announcements but not post, edit, pin or delete them.
+// ROLE ACCESS
 $canManage = $isStaff && $loggedInUserRole !== 'admissions';
 
 $categories = ['Enrollment', 'Scholarship', 'Finance', 'General'];
@@ -17,7 +17,7 @@ $categoryStyles = [
 
 $message = '';
 
-//HANDLE CREATE / UPDATE / DELETE / PIN — STAFF ONLY =====
+//HANDLE CREATE / UPDATE / DELETE / PIN =====
 if ($canManage && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
@@ -63,8 +63,8 @@ if ($canManage && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 //LOAD ANNOUNCEMENTS =====
-// Staff see everything (so they can manage posts meant for any audience).
-// Students only see posts meant for 'students' or 'everyone'.
+
+
 if ($isStaff) {
     $sql = "SELECT a.*, s.staff_first_name AS user_first_name, s.staff_last_name AS user_last_name
             FROM announcements a
@@ -178,7 +178,7 @@ ob_start();
 </div>
 
 <?php if ($canManage): ?>
-<!--CREATE/EDIT MODAL — STAFF ONLY-->
+<!--CREATE/EDIT MODAL-->
 <div id="announceModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
   <div class="bg-white rounded-xl w-full max-w-lg p-6 my-8">
     <div class="flex items-start justify-between mb-4">

@@ -1,5 +1,5 @@
 <?php
-// My Classes — a teacher's advisory section and the subjects they teach this school year.
+// my_classes.php - teacher's classes
 $allowedRoles = ['faculty'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';

@@ -1,8 +1,8 @@
 <?php
-// includes/school.php — school setup data: school years, grade levels / strands / curriculum, and fees.
+// includes/school.php - school years, curriculum, fees
 
 // ===== School years =====
-// includes/school_year.php
+
 
 function get_current_school_year(PDO $pdo): array {
     $stmt = $pdo->query("SELECT * FROM school_years WHERE sy_is_current = 1 ORDER BY sy_id DESC LIMIT 1");
@@ -11,7 +11,7 @@ function get_current_school_year(PDO $pdo): array {
         return $sy;
     }
 
-    // No row flagged current — fall back to the most recently-started one.
+    // FALLBACK: LATEST YEAR
     $stmt = $pdo->query('SELECT * FROM school_years ORDER BY sy_start_date DESC LIMIT 1');
     $sy = $stmt->fetch();
     if ($sy) {
@@ -39,9 +39,9 @@ function get_current_school_year(PDO $pdo): array {
     ];
 }
 
-// Is enrollment currently open for this school year row?
-// Open = the manual switch is ON and today falls inside the optional date window.
-// (Rows from before migration 001 have no switch column and are treated as open.)
+// ENROLLMENT OPEN CHECK
+
+
 function is_enrollment_open(array $sy): bool {
     if (!array_key_exists('sy_enrollment_status', $sy)) {
         return true;
@@ -59,7 +59,7 @@ function is_enrollment_open(array $sy): bool {
     return true;
 }
 
-// One-line reason shown to parents when enrollment is closed.
+// CLOSED MESSAGE
 function enrollment_closed_message(array $sy): string {
     if (($sy['sy_enrollment_status'] ?? 'closed') === 'open') {
         if (!empty($sy['sy_enrollment_start']) && date('Y-m-d') < $sy['sy_enrollment_start']) {
@@ -71,13 +71,13 @@ function enrollment_closed_message(array $sy): string {
 }
 
 // ===== Grade levels, strands, curriculum =====
-// includes/curriculum.php — grade levels, strands, curriculum and sections helpers.
-// Grade levels and strands live in the `grade_levels` and `strands` tables (not hardcoded).
-// Class schedules are NOT part of the system: students get subjects + a section, schedule shows "TBA".
+
+
+
 
 const CLASS_SCHEDULE_PLACEHOLDER = 'TBA';
 
-// All grade levels in school order: [['gl_name'=>..., 'gl_group'=>..., 'gl_has_strand'=>...], ...]
+// GRADE LEVEL ROWS
 function get_grade_level_rows(): array {
     static $rows = null;
     if ($rows === null) {
@@ -87,19 +87,19 @@ function get_grade_level_rows(): array {
     return $rows;
 }
 
-// Just the names, in school order.
+// GRADE LEVEL NAMES
 function get_grade_level_names(): array {
     return array_column(get_grade_level_rows(), 'gl_name');
 }
 
-// Grade level names grouped by band: ['Kindergarten' => [...], 'Elementary' => [...], ...]
+// GRADE LEVELS BY GROUP
 function get_grade_level_groups(): array {
     $groups = [];
     foreach (get_grade_level_rows() as $r) $groups[$r['gl_group']][] = $r['gl_name'];
     return $groups;
 }
 
-// Grades that have strands (Senior High).
+// SHS GRADES
 function get_strand_grade_names(): array {
     return array_column(array_filter(get_grade_level_rows(), fn($r) => (int) $r['gl_has_strand'] === 1), 'gl_name');
 }
@@ -108,20 +108,20 @@ function grade_has_strand(string $grade): bool {
     return in_array($grade, get_strand_grade_names(), true);
 }
 
-// Strand names. $activeOnly = true for pickers on forms; false to manage them.
+// STRAND NAMES
 function get_strand_names(bool $activeOnly = true): array {
     global $pdo;
     $sql = 'SELECT strand_name FROM strands' . ($activeOnly ? ' WHERE strand_is_active = 1' : '') . ' ORDER BY strand_name';
     return $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN);
 }
 
-// Normalises a strand for a grade: '' for grades without strands or unknown strands.
+// NORMALIZE STRAND
 function normalize_strand(string $grade, ?string $strand): string {
     if (!grade_has_strand($grade)) return '';
     return ($strand !== null && in_array($strand, get_strand_names(false), true)) ? $strand : '';
 }
 
-// Active subjects in the curriculum of one grade level (and strand, for SHS), alphabetical.
+// CURRICULUM SUBJECTS
 function get_curriculum_subjects(PDO $pdo, string $grade, ?string $strand): array {
     $stmt = $pdo->prepare(
         'SELECT s.subject_id, s.subject_name
@@ -135,18 +135,18 @@ function get_curriculum_subjects(PDO $pdo, string $grade, ?string $strand): arra
 }
 
 // ===== Fees and payment plan =====
-// includes/fees.php — tuition assessment + payment plan, driven by the Fee Schedule
-// (staff/fee_schedule.php). Parents' Payments page and the Certificate of Registration
-// both read from here so the numbers always agree.
 
-const FIRST_INSTALLMENT_KEY = 'installment_1'; // verifying this payment confirms enrollment
+
+
+
+const FIRST_INSTALLMENT_KEY = 'installment_1';
 
 function peso_fmt($amount): string {
     return '₱' . number_format((float) $amount, 2, '.', ',');
 }
 
-// Active tuition lines for a school year that apply to a grade level
-// (a fee with no grade level applies to every grade).
+// TUITION FEES
+
 function get_tuition_fees(PDO $pdo, int $syId, ?string $gradeLevel): array {
     if ($gradeLevel === null || $gradeLevel === '') return [];
     $stmt = $pdo->prepare(
@@ -160,8 +160,8 @@ function get_tuition_fees(PDO $pdo, int $syId, ?string $gradeLevel): array {
     return $stmt->fetchAll();
 }
 
-// Splits $total across the school year's installments by percentage.
-// The last installment absorbs any rounding difference so the plan always adds up exactly.
+// BUILD INSTALLMENTS
+
 function build_installments(PDO $pdo, int $syId, float $total): array {
     $stmt = $pdo->prepare('SELECT * FROM payment_installments WHERE pi_sy_id = ? ORDER BY pi_order');
     $stmt->execute([$syId]);
@@ -187,8 +187,8 @@ function build_installments(PDO $pdo, int $syId, float $total): array {
     return $plan;
 }
 
-// Marks an enrollment as officially enrolled. Called when Treasury verifies (or records) the first installment.
-// Admissions already approved the application before payment, so the verified payment completes enrollment.
+// MARK ENROLLED
+
 function mark_enrolled(PDO $pdo, int $enrollmentId): void {
     $pdo->prepare("UPDATE enrollments SET enrollment_standing = 'enrolled' WHERE enrollment_id = ? AND enrollment_standing = 'pending'")
         ->execute([$enrollmentId]);

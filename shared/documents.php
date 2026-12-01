@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 
-// Document resources data
+// DOCUMENTS DATA
 $resources = [
   [
     'id' => 'handbook',
@@ -20,7 +20,7 @@ $resources = [
   ],
 ];
 
-// Handle search
+// SEARCH
 $query = $_GET['search'] ?? '';
 $filtered = array_filter($resources, function($r) use ($query) {
   if (!$query) return true;

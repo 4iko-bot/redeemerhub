@@ -1,6 +1,6 @@
 <?php
-// Senior High career interviews: set the days/hours applicants can visit, schedule them (parents are notified),
-// and record the result — which assigns the student's cluster.
+// interviews.php - SHS career interviews
+
 $allowedRoles = ['guidance', 'admissions', 'principal', 'ict_head'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
@@ -18,7 +18,7 @@ $tabs = ['pending' => 'Needs schedule', 'scheduled' => 'Scheduled', 'completed' 
 $tab = $_REQUEST['tab'] ?? 'pending';
 if (!isset($tabs[$tab])) $tab = 'pending';
 
-// Loads one applicant with the parent's email and the window they're booked into.
+// LOAD APPLICANT
 function load_applicant(PDO $pdo, int $enrollmentId, int $syId): ?array {
     $stmt = $pdo->prepare(
         'SELECT e.*, s.student_first_name, s.student_last_name, u.user_email
@@ -148,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Interview days (this school year)
+// INTERVIEW DAYS
 $wStmt = $pdo->prepare(
     'SELECT w.*, (SELECT COUNT(*) FROM enrollments e WHERE e.enrollment_interview_window_id = w.iw_id) AS booked
      FROM interview_windows w WHERE iw_sy_id = ? ORDER BY iw_date, iw_start'
@@ -159,7 +159,7 @@ $today = date('Y-m-d');
 $upcoming = array_values(array_filter($windows, function ($w) use ($today) { return $w['iw_date'] >= $today; }));
 $openWindows = array_values(array_filter($upcoming, function ($w) { return $w['iw_capacity'] === null || (int) $w['booked'] < (int) $w['iw_capacity']; }));
 
-// Tab counts + list
+// TAB COUNTS + LIST
 $cStmt = $pdo->prepare(
     "SELECT enrollment_interview_status AS st, COUNT(*) AS n FROM enrollments
      WHERE enrollment_sy_id = ? AND enrollment_status IN ('submitted','approved') AND enrollment_interview_status <> 'not_required'
@@ -183,7 +183,7 @@ $rows = $lStmt->fetchAll();
 $emails = [];
 try {
     $emails = $pdo->query('SELECT email_to, email_subject, email_sent, email_created_at FROM email_log ORDER BY email_id DESC LIMIT 8')->fetchAll();
-} catch (PDOException $e) { /* table not created yet */ }
+} catch (PDOException $e) { }
 
 $inputCls = UI_INPUT . ' w-full';
 $nextDay = $upcoming[0] ?? null;

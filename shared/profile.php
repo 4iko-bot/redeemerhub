@@ -17,7 +17,7 @@ $user = $userStmt->fetch();
 
 $fullName = trim(($user['user_first_name'] ?? '') . ' ' . ($user['user_last_name'] ?? ''));
 
-//ACTIVE CHILD (parent/student accounts only): profile, enrollment, guardians, documents =====
+//ACTIVE CHILD =====
 $currentSy = get_current_school_year($pdo);
 $activeStudentId = $isStaffAccount ? null : get_active_student_id();
 $student = null;
@@ -65,7 +65,7 @@ function val($v) {
 ob_start();
 ?>
 <div class="<?= UI_PAGE ?>">
-  <!--ACCOUNT HEADER (the logged-in parent/student)-->
+  <!--ACCOUNT HEADER-->
   <div class="bg-card border border-gray-200 rounded-xl p-6 md:p-8 mb-6 flex items-center justify-between gap-4 flex-wrap">
     <div>
       <h1 class="text-2xl md:text-3xl font-bold text-gray-900 mb-1"><?= htmlspecialchars($fullName ?: 'User') ?></h1>
@@ -169,7 +169,7 @@ ob_start();
       </div>
     </div>
 
-    <!--UPLOADED DOCUMENTS (for this child's current-year enrollment)-->
+    <!--UPLOADED DOCUMENTS-->
     <div class="bg-card border border-gray-200 rounded-xl p-6">
       <h2 class="text-lg font-bold text-gray-900 mb-5">Uploaded Documents</h2>
       <?php if (empty($documents)): ?>

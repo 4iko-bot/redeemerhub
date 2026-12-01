@@ -22,14 +22,11 @@ if (!$app) {
     exit;
 }
 
-//HANDLE APPROVE/REJECT FROM THIS PAGE TOO =====
+// APPROVE/REJECT
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
 
-    // Server-side enforcement: even if someone bypassed the disabled
-    // button via devtools, an approve action REQUIRES the confirmation
-    // checkbox to have actually been submitted. Reject doesn't require it,
-    // since rejecting doesn't claim the documents were verified.
+
     if ($action === 'approve' && empty($_POST['confirmed_review'])) {
         header('Location: admissions_view.php?id=' . $enrollmentId . '&error=must_confirm');
         exit;
@@ -63,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
-//THIS ENROLLMENT'S UPLOADED DOCUMENTS =====
+//UPLOADED DOCUMENTS
 $docsStmt = $pdo->prepare('SELECT * FROM required_documents WHERE doc_enrollment_id = ? ORDER BY doc_type');
 $docsStmt->execute([$enrollmentId]);
 $documents = $docsStmt->fetchAll();

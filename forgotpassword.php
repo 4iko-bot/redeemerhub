@@ -14,8 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!filter_var($emailValue, FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Please enter a valid email address.';
     } else {
-        // Look up the user, but don't reveal to the visitor whether the
-        // email exists — always show the same success screen either way.
+        // FIND USER
         $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
         $stmt->execute([$emailValue]);
         $user = $stmt->fetch();
@@ -29,10 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $insert->execute([$emailValue, $token, $expiresAt]);
 
-            // TODO: send a real email once you have SMTP/PHPMailer configured.
-            // The reset link the user would click looks like:
-            //   https://yourdomain.com/reset-password.php?token=<token>
-            // For now this is just stored in the DB so you can test the flow manually.
+            // TODO: send reset email
             $resetLink = 'reset-password.php?token=' . urlencode($token);
             @mail(
                 $emailValue,

@@ -1,6 +1,6 @@
 <?php
-// Record an on-site payment (cash, check, over-the-counter) for an approved application.
-// Treasury enters it directly, so it is saved as already VERIFIED.
+// payment_add.php - record on-site payment
+
 $allowedRoles = ['treasury'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
@@ -10,7 +10,7 @@ $currentSy = get_current_school_year($pdo);
 $methods = ['Cash', 'Check', 'Bank Transfer', 'BDO', 'BPI', 'Gcash'];
 $errors = [];
 
-// Approved applications for this school year, each with its installment plan and what is already paid.
+// APPROVED APPLICATIONS
 $stmt = $pdo->prepare(
     "SELECT e.enrollment_id, e.enrollment_grade_level, e.enrollment_submitted_by,
             s.student_first_name, s.student_last_name, s.student_lrn

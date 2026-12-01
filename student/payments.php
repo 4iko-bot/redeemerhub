@@ -23,8 +23,8 @@ $docConfig = [
     'waiver'      => ['title' => 'Waiver Request of Document', 'status' => 'optional'],
 ];
 
-// Fees come from the Fee Schedule the Principal/Treasury maintain (../finance/fee_schedule.php),
-// for this school year and this child's grade level.
+// FEES
+
 $tuitionFees = array_map(
     function ($f) { return ['label' => $f['fee_label'], 'amount' => (float) $f['fee_amount']]; },
     get_tuition_fees($pdo, (int) $currentSy['sy_id'], $enrollment['enrollment_grade_level'] ?? null)
@@ -40,7 +40,7 @@ $steps = [
 ];
 
 $grossAssessment = array_sum(array_column($tuitionFees, 'amount'));
-$scholarshipDiscount = 0; // no discount amounts are stored for scholarships yet
+$scholarshipDiscount = 0;
 $netAmountDue = $grossAssessment - $scholarshipDiscount;
 
 function peso($amount) {
@@ -73,7 +73,7 @@ $activePlan = [
     'installments' => $feesConfigured ? build_installments($pdo, (int) $currentSy['sy_id'], (float) $netAmountDue) : [],
 ];
 
-//PULL THIS CHILD'S PAYMENT RECORDS BY INSTALLMENT KEY =====
+//PAYMENT RECORDS BY INSTALLMENT =====
 $paymentsByType = [];
 if ($enrollmentId) {
     $paymentsStmt = $pdo->prepare('SELECT * FROM payments WHERE paym_enrollment_id = ? ORDER BY paym_uploaded_at DESC');
@@ -177,7 +177,7 @@ foreach ($activePlan['installments'] as $inst) {
 }
 $planFullyPaid = $verifiedCount === count($activePlan['installments']);
 
-// Optional price-list PDFs attached on the Fee Schedule page (per school year).
+// PRICE LIST PDFs
 $priceListDir = __DIR__ . '/../uploads/fee_references/';
 $priceLists = [];
 foreach (['uniform' => 'Uniform Fees', 'books' => 'Book Fee Schedule'] as $kind => $label) {

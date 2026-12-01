@@ -1,5 +1,5 @@
 <?php
-// Employee profile — the detail page behind User Management → Employees.
+// employee_view.php - employee profile
 $allowedRoles = ['ict_head'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         $stmt->execute([$staffId]);
         $emp = $stmt->fetch();
     } else {
-        // keep what was typed
+
         foreach (['first_name' => 'staff_first_name', 'last_name' => 'staff_last_name', 'email' => 'staff_email', 'emp_no' => 'staff_emp_no', 'phone' => 'staff_phone',
                   'position' => 'staff_position', 'department' => 'staff_department', 'hire_date' => 'staff_hire_date', 'birthdate' => 'staff_birthdate',
                   'address' => 'staff_address', 'emergency_name' => 'staff_emergency_name', 'emergency_phone' => 'staff_emergency_phone'] as $k => $col) {
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     }
 }
 
-// Teaching load (faculty only): advisory sections + subject assignments for the current school year.
+// TEACHING LOAD
 $currentSy = get_current_school_year($pdo);
 $advisory = [];
 $teaching = [];

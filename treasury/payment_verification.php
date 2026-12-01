@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['paym_id'], $_POST['ac
             $newStatus = $action === 'verify' ? 'verified' : 'rejected';
             $pdo->beginTransaction();
             try {
-                // Verify keeps only the optional note; reject keeps reason + note.
+                // REVIEW FIELDS
                 $stmt = $pdo->prepare(
                     'UPDATE payments SET paym_status = ?, paym_reviewed_by = ?, paym_reviewed_at = NOW(),
                             paym_review_reason = ?, paym_review_note = ?
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['paym_id'], $_POST['ac
                 ]);
 
 
-                // Verifying the first installment makes the student officially enrolled.
+                // FIRST INSTALLMENT ENROLLS
                 if ($action === 'verify' && $stmt->rowCount() > 0) {
                     $pStmt = $pdo->prepare('SELECT paym_enrollment_id, paym_fee_type FROM payments WHERE paym_id = ?');
                     $pStmt->execute([$paymId]);
@@ -218,7 +218,7 @@ ob_start();
   <?php endif; ?>
 </div>
 
-<!-- REVIEW MODAL (verify = optional note, reject = reason + note) -->
+<!-- REVIEW MODAL -->
 <div id="reviewModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
   <div class="bg-white rounded-xl w-full max-w-md p-6 my-8">
     <div class="flex items-start justify-between mb-1">
@@ -254,7 +254,7 @@ ob_start();
 </div>
 
 <script>
-  // Action buttons stay disabled until the proof has been opened.
+  // ACTION BUTTONS LOCK
   document.querySelectorAll('.view-link').forEach(function (link) {
     link.addEventListener('click', function () {
       const id = this.dataset.viewedFor;

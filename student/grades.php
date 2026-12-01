@@ -1,5 +1,5 @@
 <?php
-// Grades — a student's term grades for the current school year, as encoded by their teachers.
+// grades.php - student grades
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/enrollment.php';
@@ -19,7 +19,7 @@ $enrolled = $enrollment && $enrollment['enrollment_standing'] === 'enrolled';
 $terms = ['1st' => '1st Term', '2nd' => '2nd Term', '3rd' => '3rd Term'];
 $rows = [];
 if ($enrolled) {
-    // Subjects of the curriculum, plus any subject that already has a grade.
+    // SUBJECT LIST
     foreach (get_curriculum_subjects($pdo, $enrollment['enrollment_grade_level'], $enrollment['enrollment_strand']) as $s) {
         $rows[(int) $s['subject_id']] = ['name' => $s['subject_name'], 'g' => []];
     }

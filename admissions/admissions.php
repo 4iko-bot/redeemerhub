@@ -28,9 +28,6 @@ if (in_array($statusFilter, ['submitted', 'approved', 'rejected'], true)) {
     $params[] = $statusFilter;
 }
 
-// Oldest pending applications surface first (fairness — first submitted,
-// first reviewed). Already-resolved ones sort newest-first since order
-// doesn't matter once they're no longer actionable.
 $sql .= " ORDER BY
     CASE WHEN e.enrollment_status = 'submitted' THEN 0 ELSE 1 END,
     CASE WHEN e.enrollment_status = 'submitted' THEN e.enrollment_created_at END ASC,
@@ -40,7 +37,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $applications = $stmt->fetchAll();
 
-//STATS (this school year only) =====
+//STATS (school year only) =====
 $statsStmt = $pdo->prepare(
     "SELECT
         COUNT(*) AS total,

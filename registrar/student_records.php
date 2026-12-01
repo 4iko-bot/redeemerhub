@@ -6,8 +6,8 @@ require_once __DIR__ . '/../includes/layout.php';
 $search = trim($_GET['search'] ?? '');
 $statusFilter = $_GET['status'] ?? '';
 
-// Archive of students whose application was APPROVED by Admissions (one row per student), showing their most
-// recent approved enrollment. Drafts, pending and returned applications don't appear here.
+// APPROVED RECORDS
+
 $sql = "SELECT s.*, e.enrollment_id, e.enrollment_status, e.enrollment_standing, e.enrollment_grade_level, u.user_email
         FROM students s
         LEFT JOIN enrollments e ON e.enrollment_id = (

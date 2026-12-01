@@ -1,5 +1,5 @@
 <?php
-// Class roster — students in one section. Faculty can open sections they advise or teach in.
+// class_roster.php - section roster
 $allowedRoles = ['faculty'];
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';

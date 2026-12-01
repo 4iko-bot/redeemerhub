@@ -26,8 +26,8 @@ if (!$app) {
     exit;
 }
 
-// scholapp_reviewed_by / scholapp_reviewed_at / scholapp_remarks are optional —
-// older installs may not have them yet, so we detect them instead of assuming.
+// OPTIONAL REVIEW COLUMNS
+
 function column_exists(PDO $pdo, string $table, string $column): bool {
     try {
         $pdo->query("SELECT $column FROM $table LIMIT 0");
@@ -44,10 +44,10 @@ $hasRemarks    = column_exists($pdo, 'scholarship_applications', 'scholapp_remar
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
 
-    // Server-side enforcement: approving requires the confirmation checkbox
-    // to have actually been submitted, even if the disabled button was
-    // bypassed via devtools. Rejecting doesn't require it, since rejecting
-    // doesn't claim the documents were verified.
+    // APPROVE NEEDS CONFIRMATION
+
+
+
     if ($action === 'approve' && empty($_POST['confirmed_review'])) {
         header('Location: scholarship_view.php?id=' . $scholappId . '&error=must_confirm');
         exit;
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
-// ===== REQUIREMENTS + UPLOADED FILES FOR THIS SCHOLARSHIP =====
+// ===== REQUIREMENTS + FILES =====
 $reqStmt = $pdo->prepare('SELECT * FROM scholar_requirements WHERE screq_schol_id = ? ORDER BY screq_order');
 $reqStmt->execute([$app['scholapp_schol_id']]);
 $requirements = $reqStmt->fetchAll();

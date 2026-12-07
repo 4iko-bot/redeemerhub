@@ -11,7 +11,6 @@ if (!empty($_SESSION['user_id'])) {
     header('Location: ' . role_home_path($_SESSION['user_role']));
     exit;
 }
-
 $errors = [];
 $emailValue = '';
 

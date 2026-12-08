@@ -426,6 +426,7 @@ function render_shell(array $options): void {
         <?= $pageContent ?>
       </div>
     </div>
+    <?php require_once __DIR__ . '/chatbot_widget.php'; render_chatbot('../'); ?>
     <?php ui_required_marks(); ?>
     </body>
     </html>

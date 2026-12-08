@@ -147,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   </div>
 
 </main>
-
+<?php require_once __DIR__ . '/includes/chatbot_widget.php'; render_chatbot(''); ?>
 <?php ui_required_marks(); ?>
 </body>
 </html>

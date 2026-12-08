@@ -1,6 +1,7 @@
 <?php
 // index.php - Homepage
 ?>
+<?php require_once __DIR__ . '/includes/chatbot_widget.php'; render_chatbot(''); ?>
 <!DOCTYPE html>
 <html lang="en" class="h-full antialiased">
 <head>
@@ -336,6 +337,8 @@
     document.getElementById('how-it-works').scrollIntoView({ behavior: 'smooth' });
   });
 </script>
+
+<?php require_once __DIR__ . '/includes/chatbot_widget.php'; render_chatbot(''); ?>
 
 </body>
 </html>

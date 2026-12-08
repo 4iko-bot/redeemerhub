@@ -216,5 +216,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </script>
 
 <?php ui_required_marks(); ?>
+<?php require_once __DIR__ . '/includes/chatbot_widget.php'; render_chatbot(''); ?>
 </body>
 </html>

@@ -1,11 +1,9 @@
 <?php
-// includes/chatbot_config.php - FAQ chatbot settings.
-// Keep this file OUT of git (add it to .gitignore). The key never reaches the browser.
-// Get a free key at https://aistudio.google.com/apikey
+// includes/chatbot_config_sample.php - FAQ chatbot settings (placeholder key only).
+// Copy this file to includes/chatbot_config.php and paste the real key there (that file is git-ignored).
 
 return [
     'api_key'  => getenv('GEMINI_API_KEY') ?: 'PASTE_YOUR_GEMINI_API_KEY_HERE',
-    // Google's docs now say gemini-3.5-flash auto-routes to gemini-3.6-flash. Swap the name here if you want.
     'model'    => 'gemini-3.5-flash',
     'thinking' => 'LOW',   // LOW = fast. Set to '' to skip thinkingConfig entirely.
     'max_chars' => 300,    // max length of a typed question

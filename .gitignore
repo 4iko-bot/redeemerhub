@@ -1,1 +1,2 @@
-includes/chatbot_config.php
+includes/chatbot_config_sample.php
+includes/mail_config.php

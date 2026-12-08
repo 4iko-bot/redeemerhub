@@ -12,7 +12,8 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/chatbot_lib.php';
 
-$cfg = require __DIR__ . '/includes/chatbot_config.php';
+$cfgFile = is_file(__DIR__ . '/includes/chatbot_config.php') ? 'chatbot_config.php' : 'chatbot_config_sample.php';
+$cfg = require __DIR__ . '/includes/' . $cfgFile;
 $faq = require __DIR__ . '/includes/chatbot_faq.php';
 
 function rhbot_out(array $data, int $code = 200): void { http_response_code($code); echo json_encode($data, JSON_UNESCAPED_UNICODE); exit; }

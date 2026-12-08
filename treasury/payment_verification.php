@@ -183,6 +183,9 @@ ob_start();
                 <span class="text-xs font-semibold px-2.5 py-1 rounded-md <?= $statusStyles[$p['paym_status']] ?? 'bg-gray-100 text-gray-600' ?>">
                   <?= htmlspecialchars(strtoupper($p['paym_status'])) ?>
                 </span>
+                <?php if (!empty($p['paym_hitpay_request_id'])): ?>
+                  <p class="text-xs font-semibold text-status-green-text mt-1">Confirmed paid via HitPay</p>
+                <?php endif; ?>
                 <?php $noteText = review_text($p['paym_review_reason'] ?? null, $p['paym_review_note'] ?? null, PAYMENT_REJECT_REASONS); ?>
                 <?php if ($noteText !== ''): ?>
                   <p class="text-xs text-gray-500 mt-1 max-w-[220px]">Note: <?= htmlspecialchars($noteText) ?></p>

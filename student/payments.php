@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/enrollment.php';
 require_once __DIR__ . '/../includes/school.php';
+require_once __DIR__ . '/../includes/hitpay.php';
 
 $currentSy = get_current_school_year($pdo);
 [$studentId, $student] = load_active_student_soft($pdo, $loggedInUserId);
@@ -50,6 +51,50 @@ function peso($amount) {
 $currentStep = $studentId !== null ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
 $canUploadPayment = $currentStep >= 3 && $feesConfigured;
 
+// ---- Payment plan chosen by the parent ----
+$chosenPlan = $enrollment['enrollment_payment_plan'] ?? null;
+if (!isset(PAYMENT_PLANS[(string) $chosenPlan])) $chosenPlan = null;
+
+// Old payments made before plans existed keep using the Treasury-defined plan.
+$legacyPlan = false;
+if ($chosenPlan === null && $enrollmentId) {
+    $lc = $pdo->prepare("SELECT COUNT(*) FROM payments WHERE paym_enrollment_id = ? AND paym_status IN ('pending','verified')");
+    $lc->execute([$enrollmentId]);
+    $legacyPlan = (int) $lc->fetchColumn() > 0;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_plan') {
+    $pick = $_POST['plan'] ?? '';
+    if ($enrollmentId && $canUploadPayment && !$legacyPlan && isset(PAYMENT_PLANS[$pick])) {
+        $cnt = $pdo->prepare("SELECT COUNT(*) FROM payments WHERE paym_enrollment_id = ? AND paym_status IN ('pending','verified')");
+        $cnt->execute([$enrollmentId]);
+        if ((int) $cnt->fetchColumn() === 0) {
+            $pdo->prepare('UPDATE enrollments SET enrollment_payment_plan = ? WHERE enrollment_id = ?')->execute([$pick, $enrollmentId]);
+            header('Location: payments.php?plan=saved');
+            exit;
+        }
+    }
+    header('Location: payments.php?plan=locked');
+    exit;
+}
+
+// ---- Parent just came back from HitPay checkout ----
+$hpMessage = ['', ''];
+$autoOpen = null;
+if (($_GET['hp'] ?? '') === 'return' && $enrollmentId) {
+    $hrRow = hitpay_sync_request($pdo, (string) ($_GET['reference'] ?? ''));
+    if ($hrRow && (int) $hrRow['hr_enrollment_id'] === $enrollmentId && (int) $hrRow['hr_user_id'] === (int) $loggedInUserId) {
+        if ($hrRow['hr_status'] === 'completed') {
+            $hpMessage = ['success', 'Payment received by HitPay. Last step: upload your proof of payment and the reference number so Treasury can verify it.'];
+            $autoOpen = ['key' => $hrRow['hr_installment_key'], 'req' => $hrRow['hr_request_id'], 'ref' => (string) ($hrRow['hr_payment_id'] ?? '')];
+        } elseif ($hrRow['hr_status'] === 'claimed') {
+            $hpMessage = ['success', 'Payment received and recorded. Thank you!'];
+        } else {
+            $hpMessage = ['info', 'HitPay has not confirmed the payment yet. If you already paid, refresh this page in a few seconds.'];
+        }
+    }
+}
+
 $uploadedByType = [];
 if ($enrollmentId) {
     $docStmt = $pdo->prepare('SELECT doc_type, doc_status FROM required_documents WHERE doc_enrollment_id = ?');
@@ -69,9 +114,28 @@ $registrationComplete = $currentStep >= 1;
 
 $activePlan = [
     'label' => 'Installment',
-    'badge' => 'INSTALLMENT',
-    'installments' => $feesConfigured ? build_installments($pdo, (int) $currentSy['sy_id'], (float) $netAmountDue) : [],
+    'badge' => $chosenPlan ? PAYMENT_PLANS[$chosenPlan]['label'] : 'INSTALLMENT',
+    'installments' => ($feesConfigured && ($chosenPlan !== null || $legacyPlan))
+        ? build_installments($pdo, (int) $currentSy['sy_id'], (float) $netAmountDue, $chosenPlan) : [],
 ];
+
+// Preview of every plan (shown in the "Pay Tuition" window)
+$planPreviews = [];
+if ($feesConfigured) {
+    foreach (PAYMENT_PLANS as $type => $meta) {
+        $planPreviews[$type] = build_installments($pdo, (int) $currentSy['sy_id'], (float) $netAmountDue, $type);
+    }
+}
+
+// Paid online and confirmed by HitPay, but proof not submitted yet
+$unclaimed = [];
+if ($enrollmentId) {
+    $uq = $pdo->prepare("SELECT * FROM hitpay_requests WHERE hr_enrollment_id = ? AND hr_status = 'completed' ORDER BY hr_id DESC");
+    $uq->execute([$enrollmentId]);
+    foreach ($uq->fetchAll() as $r) {
+        if (!isset($unclaimed[$r['hr_installment_key']])) $unclaimed[$r['hr_installment_key']] = $r;
+    }
+}
 
 //PAYMENT RECORDS BY INSTALLMENT =====
 $paymentsByType = [];
@@ -94,6 +158,7 @@ if (!is_dir($uploadDir)) {
 $methodLabels = [
     'bank_transfer' => 'Bank Transfer',
     'gcash' => 'Gcash',
+    'hitpay' => 'HitPay (online checkout)',
 ];
 
 if (
@@ -113,6 +178,14 @@ if (
         $referenceNumber = trim($_POST['referenceNumber'] ?? '');
         $installmentKey = $_POST['installmentKey'] ?? '';
 
+        // Proof after an online (HitPay) payment: the payment must really be confirmed by HitPay for this parent + installment.
+        $hrClaim = null;
+        if ($paymentMethod === 'hitpay') {
+            $hq = $pdo->prepare("SELECT * FROM hitpay_requests WHERE hr_request_id = ? AND hr_enrollment_id = ? AND hr_user_id = ? AND hr_installment_key = ? AND hr_status = 'completed' LIMIT 1");
+            $hq->execute([trim($_POST['hitpayRequestId'] ?? ''), $enrollmentId, $loggedInUserId, $installmentKey]);
+            $hrClaim = $hq->fetch() ?: null;
+        }
+
         $installmentMeta = null;
         foreach ($activePlan['installments'] as $inst) {
             if ($inst['key'] === $installmentKey) {
@@ -125,6 +198,8 @@ if (
             $uploadMessage = 'Invalid installment selected.';
         } elseif (!isset($methodLabels[$paymentMethod])) {
             $uploadMessage = 'Please select a payment method.';
+        } elseif ($paymentMethod === 'hitpay' && !$hrClaim) {
+            $uploadMessage = 'We could not find a HitPay-confirmed payment for this installment. Please pay through online checkout first.';
         } elseif ($referenceNumber === '') {
             $uploadMessage = 'Please enter your reference number.';
         } elseif (!in_array($ext, $allowedExtensions, true)) {
@@ -138,8 +213,8 @@ if (
             if (move_uploaded_file($file['tmp_name'], $destination)) {
                 $relativePath = 'uploads/payments/' . $newFilename;
                 $stmt = $pdo->prepare(
-                    'INSERT INTO payments (paym_user_id, paym_enrollment_id, paym_fee_type, paym_plan, paym_reference_number, paym_file_path, paym_amount, paym_status)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, "pending")'
+                    'INSERT INTO payments (paym_user_id, paym_enrollment_id, paym_fee_type, paym_plan, paym_reference_number, paym_file_path, paym_amount, paym_status, paym_hitpay_request_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, "pending", ?)'
                 );
                 $stmt->execute([
                     $loggedInUserId,
@@ -149,7 +224,12 @@ if (
                     $referenceNumber,
                     $relativePath,
                     $installmentMeta['amount'],
+                    $hrClaim ? $hrClaim['hr_request_id'] : null,
                 ]);
+                if ($hrClaim) {
+                    $pdo->prepare("UPDATE hitpay_requests SET hr_status = 'claimed' WHERE hr_id = ?")->execute([$hrClaim['hr_id']]);
+                    unset($unclaimed[$installmentKey]);
+                }
                 $uploadMessage = 'Proof of payment uploaded successfully.';
                 $paymentsByType[$installmentKey] = [
                     'paym_fee_type' => $installmentKey,
@@ -175,7 +255,7 @@ foreach ($activePlan['installments'] as $inst) {
         $anyPending = true;
     }
 }
-$planFullyPaid = $verifiedCount === count($activePlan['installments']);
+$planFullyPaid = count($activePlan['installments']) > 0 && $verifiedCount === count($activePlan['installments']);
 
 // PRICE LIST PDFs
 $priceListDir = __DIR__ . '/../uploads/fee_references/';
@@ -192,6 +272,21 @@ ob_start();
 
 <div class="<?= UI_PAGE ?>">
   <?= ui_header('Payments', 'View payment history and manage upcoming payments for this child.', '<a href="payment_log.php" class="border border-gray-300 hover:border-primary hover:text-primary text-gray-700 font-medium text-sm px-4 py-2 rounded-lg transition-colors">Payment Log</a>') ?>
+
+  <?php
+    $flashMap = [
+      'plan:saved'   => ['success', 'Payment plan confirmed. You can now pay the first installment below.'],
+      'plan:locked'  => ['error', 'The payment plan cannot be changed once a payment has been submitted.'],
+      'hp:failed'    => ['error', 'We could not start the online payment. Please try again, or pay by QR and upload your proof instead.'],
+      'hp:config'    => ['error', 'Online checkout is not set up yet. Please pay by QR and upload your proof instead.'],
+      'hp:invalid'   => ['error', 'That installment is not available for payment right now.'],
+      'hp:already'   => ['error', 'That installment already has a payment on file.'],
+      'hp:unclaimed' => ['info', 'You already paid this installment online. Click "Submit proof" on it to finish.'],
+    ];
+    $flashKey = isset($_GET['plan']) ? 'plan:' . $_GET['plan'] : (isset($_GET['hp']) ? 'hp:' . $_GET['hp'] : '');
+  ?>
+  <?php if ($hpMessage[0] !== ''): ?><?= ui_alert($hpMessage[0], htmlspecialchars($hpMessage[1])) ?>
+  <?php elseif (isset($flashMap[$flashKey])): ?><?= ui_alert($flashMap[$flashKey][0], htmlspecialchars($flashMap[$flashKey][1])) ?><?php endif; ?>
 
   <?php if ($enrollment && ($enrollment['enrollment_standing'] ?? '') === 'enrolled'): ?>
     <div class="bg-status-green-bg text-status-green-text rounded-xl px-4 py-3 mb-6 text-sm flex items-center justify-between gap-3 flex-wrap">
@@ -314,8 +409,13 @@ ob_start();
             Upload Proof of Payment (Locked)
           </button>
         <?php else: ?>
+          <?php if (!$activePlan['installments']): ?>
+            <p class="text-sm text-gray-600 mb-3">Choose how you want to pay: in full, per term, or monthly. You will see the total before you confirm.</p>
+            <button type="button" onclick="openPlanModal()" class="w-full bg-forest hover:bg-forest-hover text-white font-medium py-2.5 rounded-lg transition-colors">Pay Tuition</button>
+          <?php else: ?>
           <p class="text-sm text-gray-600 mb-3">
-            Settle each installment below through Bank Transfer or GCash, then upload proof for verification.
+            Plan: <span class="font-semibold text-gray-900"><?= htmlspecialchars($chosenPlan ? PAYMENT_PLANS[$chosenPlan]['label'] : 'Installment plan') ?></span>.
+            Pay each installment, then upload your proof of payment and the reference number.
           </p>
           <div class="space-y-2">
             <?php foreach ($activePlan['installments'] as $inst): ?>
@@ -342,13 +442,19 @@ ob_start();
                       <button type="button" onclick="openPaymentModal('<?= htmlspecialchars($inst['key']) ?>')" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Replace</button>
                     <?php endif; ?>
                   <?php else: ?>
-                    <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-status-red-bg text-status-red-text">UNPAID</span>
-                    <button type="button" onclick="openPaymentModal('<?= htmlspecialchars($inst['key']) ?>')" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Upload</button>
+                    <?php if (isset($unclaimed[$inst['key']])): $uc = $unclaimed[$inst['key']]; ?>
+                      <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-status-amber-bg text-status-amber-text">PAID ONLINE · PROOF NEEDED</span>
+                      <button type="button" onclick='openHitpayProof(<?= json_encode($inst['key']) ?>, <?= json_encode($uc['hr_request_id']) ?>, <?= json_encode((string) ($uc['hr_payment_id'] ?? '')) ?>)' class="bg-forest hover:bg-forest-hover text-white font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Submit proof</button>
+                    <?php else: ?>
+                      <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-status-red-bg text-status-red-text">UNPAID</span>
+                      <button type="button" onclick="openPaymentModal('<?= htmlspecialchars($inst['key']) ?>')" class="border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">Pay</button>
+                    <?php endif; ?>
                   <?php endif; ?>
                 </div>
               </div>
             <?php endforeach; ?>
           </div>
+          <?php endif; ?>
         <?php endif; ?>
       </div>
     </div>
@@ -375,6 +481,7 @@ ob_start();
         </div>
 
         <div class="space-y-3">
+          <?php if (!$activePlan['installments']): ?><p class="text-sm text-gray-500">No payment plan selected yet. Click "Pay Tuition" to choose one.</p><?php endif; ?>
           <?php foreach ($activePlan['installments'] as $inst): ?>
             <?php $rec = $paymentsByType[$inst['key']] ?? null; ?>
             <div class="flex items-center justify-between text-sm border-t border-gray-100 pt-3 first:border-t-0 first:pt-0">
@@ -393,10 +500,12 @@ ob_start();
               </div>
             </div>
           <?php endforeach; ?>
+          <?php if ($activePlan['installments']): ?>
           <div class="flex items-center justify-between border-t border-gray-200 pt-3">
             <span class="text-xs font-semibold text-gray-500">TOTAL VALUE</span>
             <span class="font-bold text-gray-900"><?= peso($totalPlanValue) ?></span>
           </div>
+          <?php endif; ?>
         </div>
       </div>
 
@@ -413,6 +522,53 @@ ob_start();
   </div>
 </div>
 
+<?php if ($canUploadPayment && !$activePlan['installments']): ?>
+<div id="planModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-xl w-full max-w-lg p-6 my-8">
+    <div class="flex items-start justify-between mb-4">
+      <h3 class="text-lg font-bold text-gray-900">Pay Tuition</h3>
+      <button type="button" onclick="closePlanModal()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+    </div>
+
+    <div id="planPick">
+      <p class="text-sm text-gray-600 mb-4">Choose a payment plan. Total tuition: <span class="font-semibold text-gray-900"><?= peso($netAmountDue) ?></span></p>
+      <div class="space-y-3">
+        <?php foreach (PAYMENT_PLANS as $type => $meta): $rows = $planPreviews[$type] ?? []; ?>
+          <button type="button" onclick="showPlan('<?= $type ?>')" class="w-full text-left border border-gray-300 hover:border-primary hover:bg-blue-50 rounded-lg p-4 transition-colors">
+            <p class="font-semibold text-gray-900"><?= htmlspecialchars($meta['label']) ?></p>
+            <p class="text-xs text-gray-500 mt-0.5"><?= htmlspecialchars($meta['summary']) ?></p>
+            <p class="text-sm text-primary font-medium mt-1"><?= count($rows) ?> payment<?= count($rows) === 1 ? '' : 's' ?> · about <?= peso($rows[0]['amount'] ?? 0) ?> each</p>
+          </button>
+        <?php endforeach; ?>
+      </div>
+    </div>
+
+    <?php foreach (PAYMENT_PLANS as $type => $meta): $rows = $planPreviews[$type] ?? []; ?>
+      <form method="POST" class="plan-confirm hidden" id="planConfirm-<?= $type ?>">
+        <input type="hidden" name="action" value="set_plan">
+        <input type="hidden" name="plan" value="<?= $type ?>">
+        <button type="button" onclick="backToPlans()" class="text-xs text-gray-500 hover:text-gray-700 mb-3 inline-flex items-center gap-1">← Back to plans</button>
+        <p class="font-semibold text-gray-900 mb-2"><?= htmlspecialchars($meta['label']) ?></p>
+        <div class="rounded-lg border border-gray-200 divide-y divide-gray-100 mb-3">
+          <?php foreach ($rows as $r): ?>
+            <div class="flex items-center justify-between px-3 py-2 text-sm">
+              <div><p class="text-gray-900"><?= htmlspecialchars($r['label']) ?></p><p class="text-xs text-gray-500"><?= htmlspecialchars($r['date']) ?></p></div>
+              <span class="font-medium text-gray-900"><?= peso($r['amount']) ?></span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+        <div class="flex items-center justify-between rounded-lg bg-gray-50 px-4 py-3 mb-3">
+          <span class="text-sm font-medium text-gray-700">Total to be paid</span>
+          <span class="text-lg font-bold text-primary"><?= peso($netAmountDue) ?></span>
+        </div>
+        <p class="text-xs text-gray-500 mb-4">Once a payment is submitted, the plan can no longer be changed.</p>
+        <button type="submit" class="w-full bg-forest hover:bg-forest-hover text-white font-medium py-2.5 rounded-lg transition-colors">Confirm payment plan</button>
+      </form>
+    <?php endforeach; ?>
+  </div>
+</div>
+<?php endif; ?>
+
 <div id="paymentModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 overflow-y-auto">
   <div class="bg-white rounded-xl w-full max-w-sm p-6 my-8">
     <div class="flex items-start justify-between mb-4">
@@ -421,40 +577,45 @@ ob_start();
     </div>
 
     <div id="methodChoiceStep">
-      <div class="grid grid-cols-2 gap-3 mb-2">
-        <button type="button" onclick="selectMethod('bank_transfer')" class="border border-gray-300 hover:border-primary hover:bg-blue-50 rounded-lg p-4 text-center transition-colors">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6 mx-auto mb-2 text-primary">
-            <path d="M3 21h18M4 21V9l8-6 8 6v12M9 21v-6h6v6" stroke-linecap="round" stroke-linejoin="round"></path>
-          </svg>
-          <span class="text-sm font-medium text-gray-900">Bank Transfer</span>
+      <div class="space-y-2 mb-3">
+        <button type="button" onclick="selectMethod('bank_transfer')" class="w-full text-left border border-gray-300 hover:border-primary hover:bg-blue-50 rounded-lg px-4 py-3 transition-colors">
+          <span class="block text-sm font-medium text-gray-900">Bank Transfer (BDO)</span>
+          <span class="block text-xs text-gray-500">Scan the QR code in your banking app</span>
         </button>
-        <button type="button" onclick="selectMethod('gcash')" class="border border-gray-300 hover:border-primary hover:bg-blue-50 rounded-lg p-4 text-center transition-colors">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6 mx-auto mb-2 text-primary">
-            <rect x="5" y="2" width="14" height="20" rx="2" stroke-linecap="round" stroke-linejoin="round"></rect>
-            <path d="M11 18h2" stroke-linecap="round" stroke-linejoin="round"></path>
-          </svg>
-          <span class="text-sm font-medium text-gray-900">GCash</span>
+        <button type="button" onclick="selectMethod('gcash')" class="w-full text-left border border-gray-300 hover:border-primary hover:bg-blue-50 rounded-lg px-4 py-3 transition-colors">
+          <span class="block text-sm font-medium text-gray-900">GCash</span>
+          <span class="block text-xs text-gray-500">Scan the QR code in the GCash app</span>
         </button>
+        <form method="POST" action="pay_online.php">
+          <input type="hidden" name="installmentKey" id="hitpayKeyInput" value="">
+          <button type="submit" class="w-full text-left border border-gray-300 hover:border-primary hover:bg-blue-50 rounded-lg px-4 py-3 transition-colors">
+            <span class="block text-sm font-medium text-gray-900">Online checkout (HitPay)</span>
+            <span class="block text-xs text-gray-500">GCash, Maya and more. You will return to this page afterwards.</span>
+          </button>
+        </form>
       </div>
+      <p class="text-xs text-gray-400">After paying, come back here and upload your proof of payment with the reference number.</p>
     </div>
 
     <form method="POST" enctype="multipart/form-data" id="paymentUploadForm" class="hidden" onsubmit="return validateBeforeSubmit()">
       <input type="hidden" name="paymentMethod" id="paymentMethodInput" value="">
       <input type="hidden" name="installmentKey" id="installmentKeyInput" value="">
+      <input type="hidden" name="hitpayRequestId" id="hitpayRequestInput" value="">
 
       <button type="button" onclick="backToMethodChoice()" class="text-xs text-gray-500 hover:text-gray-700 mb-3 inline-flex items-center gap-1">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3 h-3"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         Back
       </button>
 
-      <div class="text-center mb-4">
+      <div id="qrBlock" class="text-center mb-4">
         <img id="qrImage" src="" alt="Payment QR code" class="w-40 h-40 mx-auto border border-gray-200 rounded-lg object-contain">
         <p id="qrCaption" class="text-xs text-gray-500 mt-2"></p>
       </div>
 
+      <p id="hitpayNote" class="hidden text-xs text-status-green-text bg-status-green-bg rounded-lg px-3 py-2 mb-3">Your online payment was confirmed by HitPay. Upload a screenshot of the receipt and check the reference number below.</p>
       <div class="mb-3">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Reference Number <span class="text-red-500">*</span></label>
-        <input type="text" name="referenceNumber" required placeholder="e.g. 000123456789" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Reference Number <span class="text-red-500">*</span> <span class="text-gray-400 font-normal">(copy it from the app or site you paid with)</span></label>
+        <input type="text" id="referenceInput" name="referenceNumber" required placeholder="e.g. 000123456789" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
       </div>
 
       <div class="mb-1">
@@ -475,38 +636,71 @@ ob_start();
     bank_transfer: { src: '../images/qr/bank_transfer_qr.png', caption: 'Scan to pay via Bank Transfer (BDO)' },
     gcash:         { src: '../images/qr/gcash_qr.png',         caption: 'Scan to pay via GCash' }
   };
+  function el(id) { return document.getElementById(id); }
+  function showModal(id) { el(id).classList.remove('hidden'); el(id).classList.add('flex'); }
+  function hideModal(id) { el(id).classList.add('hidden'); el(id).classList.remove('flex'); }
 
+  // ----- Step 1-2: choose and confirm a payment plan -----
+  function openPlanModal() { backToPlans(); showModal('planModal'); }
+  function closePlanModal() { hideModal('planModal'); }
+  function showPlan(type) {
+    el('planPick').classList.add('hidden');
+    document.querySelectorAll('.plan-confirm').forEach(function (f) { f.classList.add('hidden'); });
+    el('planConfirm-' + type).classList.remove('hidden');
+  }
+  function backToPlans() {
+    el('planPick').classList.remove('hidden');
+    document.querySelectorAll('.plan-confirm').forEach(function (f) { f.classList.add('hidden'); });
+  }
+
+  // ----- Step 3-5: payment method, then proof + reference number -----
   function openPaymentModal(installmentKey) {
-    document.getElementById('installmentKeyInput').value = installmentKey;
-    document.getElementById('paymentModal').classList.remove('hidden');
-    document.getElementById('paymentModal').classList.add('flex');
+    el('installmentKeyInput').value = installmentKey;
+    el('hitpayKeyInput').value = installmentKey;
+    el('hitpayRequestInput').value = '';
+    el('referenceInput').value = '';
+    showModal('paymentModal');
     backToMethodChoice();
   }
-
-  function closePaymentModal() {
-    document.getElementById('paymentModal').classList.add('hidden');
-    document.getElementById('paymentModal').classList.remove('flex');
+  function openHitpayProof(installmentKey, requestId, ref) {
+    el('installmentKeyInput').value = installmentKey;
+    el('paymentMethodInput').value = 'hitpay';
+    el('hitpayRequestInput').value = requestId;
+    el('referenceInput').value = ref || '';
+    el('modalTitle').textContent = 'Upload Proof of Payment';
+    el('methodChoiceStep').classList.add('hidden');
+    el('paymentUploadForm').classList.remove('hidden');
+    el('qrBlock').classList.add('hidden');
+    el('hitpayNote').classList.remove('hidden');
+    showModal('paymentModal');
   }
-
+  function closePaymentModal() { hideModal('paymentModal'); }
   function selectMethod(method) {
-    document.getElementById('paymentMethodInput').value = method;
-    document.getElementById('qrImage').src = qrPaths[method].src;
-    document.getElementById('qrCaption').textContent = qrPaths[method].caption;
-    document.getElementById('modalTitle').textContent = method === 'gcash' ? 'Pay with GCash' : 'Pay with Bank Transfer';
-    document.getElementById('methodChoiceStep').classList.add('hidden');
-    document.getElementById('paymentUploadForm').classList.remove('hidden');
+    el('paymentMethodInput').value = method;
+    el('qrImage').src = qrPaths[method].src;
+    el('qrCaption').textContent = qrPaths[method].caption;
+    el('qrBlock').classList.remove('hidden');
+    el('hitpayNote').classList.add('hidden');
+    el('modalTitle').textContent = method === 'gcash' ? 'Pay with GCash' : 'Pay with Bank Transfer';
+    el('methodChoiceStep').classList.add('hidden');
+    el('paymentUploadForm').classList.remove('hidden');
   }
-
   function backToMethodChoice() {
-    document.getElementById('modalTitle').textContent = 'Choose Payment Method';
-    document.getElementById('methodChoiceStep').classList.remove('hidden');
-    document.getElementById('paymentUploadForm').classList.add('hidden');
-    document.getElementById('paymentMethodInput').value = '';
+    el('modalTitle').textContent = 'Choose Payment Method';
+    el('methodChoiceStep').classList.remove('hidden');
+    el('paymentUploadForm').classList.add('hidden');
+    el('paymentMethodInput').value = '';
+    el('hitpayRequestInput').value = '';
+    el('qrBlock').classList.remove('hidden');
+    el('hitpayNote').classList.add('hidden');
   }
+  function validateBeforeSubmit() { return el('paymentMethodInput').value !== ''; }
 
-  function validateBeforeSubmit() {
-    return document.getElementById('paymentMethodInput').value !== '';
-  }
+  <?php if ($autoOpen): ?>
+  document.addEventListener('DOMContentLoaded', function () {
+    openHitpayProof(<?= json_encode($autoOpen['key']) ?>, <?= json_encode($autoOpen['req']) ?>, <?= json_encode($autoOpen['ref']) ?>);
+  });
+  <?php endif; ?>
 </script>
 
 <?php

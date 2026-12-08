@@ -162,10 +162,41 @@ function get_tuition_fees(PDO $pdo, int $syId, ?string $gradeLevel): array {
 
 // BUILD INSTALLMENTS
 
-function build_installments(PDO $pdo, int $syId, float $total): array {
-    $stmt = $pdo->prepare('SELECT * FROM payment_installments WHERE pi_sy_id = ? ORDER BY pi_order');
-    $stmt->execute([$syId]);
-    $rows = $stmt->fetchAll();
+// Payment plans a parent can pick. Edit counts/labels here.
+const PAYMENT_PLANS = [
+    'full'      => ['label' => 'Full Matriculation Payment', 'count' => 1,  'summary' => 'Pay the whole amount once, upon enrollment.'],
+    'semestral' => ['label' => 'Semestral (3 payments)',     'count' => 3,  'summary' => 'Split into 3 payments, one per term.'],
+    'monthly'   => ['label' => 'Monthly (10 payments)',      'count' => 10, 'summary' => 'Split into 10 equal monthly payments.'],
+];
+
+// Installment rows for a plan type. First row is always the downpayment ("Upon enrollment").
+function plan_rows(string $planType, string $syStart): array {
+    $count = PAYMENT_PLANS[$planType]['count'];
+    $step  = $planType === 'semestral' ? 4 : 1; // months between payments
+    $pct   = round(100 / $count, 2);
+    $rows  = [];
+    for ($i = 1; $i <= $count; $i++) {
+        if ($planType === 'full')           $label = 'Full Payment';
+        elseif ($planType === 'semestral')  $label = ['1st', '2nd', '3rd'][$i - 1] . ' Term';
+        else                                $label = 'Month ' . $i;
+        if ($i === 1 && $planType !== 'full') $label .= ' (Downpayment)';
+        $due = $i === 1 ? null : date('Y-m-d', strtotime($syStart . ' +' . (($i - 1) * $step) . ' months'));
+        $rows[] = ['pi_order' => $i, 'pi_label' => $label, 'pi_due_date' => $due, 'pi_percent' => $pct];
+    }
+    return $rows;
+}
+
+// $planType null = use the Treasury-defined plan in payment_installments (old behaviour).
+function build_installments(PDO $pdo, int $syId, float $total, ?string $planType = null): array {
+    if ($planType !== null && isset(PAYMENT_PLANS[$planType])) {
+        $sy = $pdo->prepare('SELECT sy_start_date FROM school_years WHERE sy_id = ?');
+        $sy->execute([$syId]);
+        $rows = plan_rows($planType, (string) ($sy->fetchColumn() ?: date('Y-06-01')));
+    } else {
+        $stmt = $pdo->prepare('SELECT * FROM payment_installments WHERE pi_sy_id = ? ORDER BY pi_order');
+        $stmt->execute([$syId]);
+        $rows = $stmt->fetchAll();
+    }
 
     $plan = [];
     $allocated = 0.0;

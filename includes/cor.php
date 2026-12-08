@@ -28,7 +28,7 @@ function load_cor_data(PDO $pdo, int $enrollmentId): ?array {
 
     $fees = get_tuition_fees($pdo, (int) $e['enrollment_sy_id'], $e['enrollment_grade_level']);
     $gross = array_sum(array_column($fees, 'fee_amount'));
-    $plan = build_installments($pdo, (int) $e['enrollment_sy_id'], (float) $gross);
+    $plan = build_installments($pdo, (int) $e['enrollment_sy_id'], (float) $gross, $e['enrollment_payment_plan'] ?? null);
 
     $payStmt = $pdo->prepare(
         "SELECT p.*, st.staff_first_name, st.staff_last_name

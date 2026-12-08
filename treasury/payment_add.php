@@ -12,7 +12,7 @@ $errors = [];
 
 // APPROVED APPLICATIONS
 $stmt = $pdo->prepare(
-    "SELECT e.enrollment_id, e.enrollment_grade_level, e.enrollment_submitted_by,
+    "SELECT e.enrollment_id, e.enrollment_grade_level, e.enrollment_submitted_by, e.enrollment_payment_plan,
             s.student_first_name, s.student_last_name, s.student_lrn
      FROM enrollments e JOIN students s ON s.student_id = e.enrollment_student_id
      WHERE e.enrollment_sy_id = ? AND e.enrollment_status = 'approved' AND e.enrollment_interview_status IN ('not_required','completed')
@@ -24,7 +24,7 @@ $enrollments = $stmt->fetchAll();
 $plans = [];
 foreach ($enrollments as $e) {
     $fees = get_tuition_fees($pdo, (int) $currentSy['sy_id'], $e['enrollment_grade_level']);
-    $plan = build_installments($pdo, (int) $currentSy['sy_id'], (float) array_sum(array_column($fees, 'fee_amount')));
+    $plan = build_installments($pdo, (int) $currentSy['sy_id'], (float) array_sum(array_column($fees, 'fee_amount')), $e['enrollment_payment_plan'] ?? null);
     $taken = $pdo->prepare("SELECT paym_fee_type FROM payments WHERE paym_enrollment_id = ? AND paym_status IN ('pending','verified')");
     $taken->execute([$e['enrollment_id']]);
     $takenKeys = $taken->fetchAll(PDO::FETCH_COLUMN);

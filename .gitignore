@@ -1,2 +1,3 @@
 includes/chatbot_config_sample.php
 includes/mail_config.php
+includes/hitpay_config.php

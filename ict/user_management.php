@@ -271,9 +271,9 @@ if ($tab === 'staff') {
 // ===== PARENT/STUDENT ACCOUNT LIST =====
 $userList = [];
 if ($tab === 'accounts') {
-    $userSql = 'SELECT u.*, COUNT(us.us_student_id) AS child_count
+    $userSql = 'SELECT u.*, COUNT(sl.sl_student_id) AS child_count
                 FROM users u
-                LEFT JOIN user_students us ON us.us_user_id = u.user_id
+                LEFT JOIN student_links sl ON sl.sl_user_id = u.user_id
                 WHERE 1=1';
     $userParams = [];
     if ($search !== '') {
@@ -299,15 +299,15 @@ if ($tab === 'accounts' && !empty($userList)) {
     $ids = array_column($userList, 'user_id');
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
     $childStmt = $pdo->prepare(
-        "SELECT us.us_user_id, us.us_relationship, s.student_id, s.student_first_name, s.student_last_name, s.student_lrn
-         FROM user_students us
-         JOIN students s ON s.student_id = us.us_student_id
-         WHERE us.us_user_id IN ($placeholders)
+        "SELECT sl.sl_user_id, sl.sl_relationship, s.student_id, s.student_first_name, s.student_last_name, s.student_lrn
+         FROM student_links sl
+         JOIN students s ON s.student_id = sl.sl_student_id
+         WHERE sl.sl_user_id IN ($placeholders)
          ORDER BY s.student_last_name, s.student_first_name"
     );
     $childStmt->execute($ids);
     foreach ($childStmt->fetchAll() as $row) {
-        $linkedChildrenByUser[(int) $row['us_user_id']][] = $row;
+        $linkedChildrenByUser[(int) $row['sl_user_id']][] = $row;
     }
 }
 
@@ -586,7 +586,7 @@ ob_start();
                 <div class="flex items-center justify-between gap-3 border border-gray-200 rounded-lg px-3 py-2">
                   <div class="min-w-0">
                     <p class="text-sm font-medium text-gray-900 truncate"><?= htmlspecialchars($child['student_first_name'] . ' ' . $child['student_last_name']) ?></p>
-                    <p class="text-xs text-gray-500">LRN <?= htmlspecialchars($child['student_lrn']) ?> · <?= htmlspecialchars($relationshipLabels[$child['us_relationship']] ?? ucfirst($child['us_relationship'])) ?></p>
+                    <p class="text-xs text-gray-500">LRN <?= htmlspecialchars($child['student_lrn']) ?> · <?= htmlspecialchars($relationshipLabels[$child['sl_relationship']] ?? ucfirst($child['sl_relationship'])) ?></p>
                   </div>
                   <form method="POST" onsubmit="return confirm('Unlink this student from the account?');">
                     <input type="hidden" name="action" value="unlink_student">

@@ -3,10 +3,10 @@
 
 function get_linked_students(PDO $pdo, int $userId): array {
     $stmt = $pdo->prepare(
-        'SELECT s.student_id, s.student_first_name, s.student_last_name, s.student_lrn, us.us_relationship
-         FROM user_students us
-         JOIN students s ON s.student_id = us.us_student_id
-         WHERE us.us_user_id = ?
+        'SELECT s.student_id, s.student_first_name, s.student_last_name, s.student_lrn, sl.sl_relationship
+         FROM student_links sl
+         JOIN students s ON s.student_id = sl.sl_student_id
+         WHERE sl.sl_user_id = ?
          ORDER BY s.student_last_name, s.student_first_name'
     );
     $stmt->execute([$userId]);
@@ -15,7 +15,7 @@ function get_linked_students(PDO $pdo, int $userId): array {
 
 // OWNERSHIP CHECK
 function user_owns_student(PDO $pdo, int $userId, int $studentId): bool {
-    $stmt = $pdo->prepare('SELECT 1 FROM user_students WHERE us_user_id = ? AND us_student_id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT 1 FROM student_links WHERE sl_user_id = ? AND sl_student_id = ? LIMIT 1');
     $stmt->execute([$userId, $studentId]);
     return (bool) $stmt->fetch();
 }
@@ -40,7 +40,7 @@ function clear_active_student(): void {
 // LINK NEW STUDENT
 function link_student_to_user(PDO $pdo, int $userId, int $studentId, string $relationship = 'guardian'): void {
     $stmt = $pdo->prepare(
-        'INSERT INTO user_students (us_user_id, us_student_id, us_relationship) VALUES (?, ?, ?)'
+        'INSERT INTO student_links (sl_user_id, sl_student_id, sl_relationship) VALUES (?, ?, ?)'
     );
     $stmt->execute([$userId, $studentId, $relationship]);
     $_SESSION['active_student_id'] = $studentId;
@@ -58,7 +58,7 @@ function find_student_by_lrn(PDO $pdo, string $lrn): ?array {
 
 // UNLINK STUDENT
 function unlink_student_from_user(PDO $pdo, int $userId, int $studentId): void {
-    $stmt = $pdo->prepare('DELETE FROM user_students WHERE us_user_id = ? AND us_student_id = ?');
+    $stmt = $pdo->prepare('DELETE FROM student_links WHERE sl_user_id = ? AND sl_student_id = ?');
     $stmt->execute([$userId, $studentId]);
 }
 

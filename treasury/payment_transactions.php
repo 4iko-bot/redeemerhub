@@ -149,7 +149,7 @@ ob_start();
                 <p class="text-xs text-gray-500"><?= htmlspecialchars($t['user_email']) ?></p>
               </td>
               <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars(ucfirst($t['paym_fee_type'])) ?></td>
-              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($t['paym_plan']) ?></td>
+              <td class="px-5 py-3 text-gray-700"><?= htmlspecialchars($t['paym_plan'] ?: (!empty($t['paym_hitpay_request_id']) ? 'HitPay' : 'Not recorded')) ?></td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars($t['paym_reference_number'] ?: '—') ?></td>
               <td class="px-5 py-3 font-medium text-gray-900"><?= peso($t['paym_amount']) ?></td>
               <td class="px-5 py-3 text-gray-500"><?= htmlspecialchars(date('M j, Y', strtotime($t['paym_uploaded_at']))) ?></td>
@@ -159,9 +159,7 @@ ob_start();
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
-                <?php if (!empty($t['paym_file_path'])): ?><a href="../<?= htmlspecialchars($t['paym_file_path']) ?>" target="_blank" class="border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors">
-                  View Proof
-                </a><?php else: ?><span class="text-xs text-gray-400">No file</span><?php endif; ?>
+                <?= ui_proof_link($t['paym_file_path']) ?>
               </td>
             </tr>
           <?php endforeach; ?>

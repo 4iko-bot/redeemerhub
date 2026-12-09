@@ -193,11 +193,7 @@ ob_start();
               </td>
               <td class="px-5 py-3">
                 <div class="flex items-center justify-end gap-2 flex-wrap">
-                  <a href="../<?= htmlspecialchars($p['paym_file_path']) ?>" target="_blank"
-                     class="view-link border border-primary text-primary hover:bg-blue-50 font-medium text-xs px-3 py-1.5 rounded-lg transition-colors"
-                     data-viewed-for="<?= $p['paym_id'] ?>">
-                    View Proof
-                  </a>
+                  <?= ui_proof_link($p['paym_file_path'], 'data-viewed-for="' . (int) $p['paym_id'] . '"') ?>
 
                   <?php if ($p['paym_status'] === 'pending'): ?>
                     <button type="button" data-for="<?= $p['paym_id'] ?>" disabled

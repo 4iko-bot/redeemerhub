@@ -218,6 +218,11 @@ function build_installments(PDO $pdo, int $syId, float $total, ?string $planType
     return $plan;
 }
 
+// TRACKER: enrolled = every step done (including Confirmation)
+function enrollment_display_step($step, $enrollment): int {
+    return ($enrollment && ($enrollment['enrollment_standing'] ?? '') === 'enrolled') ? 5 : (int) $step;
+}
+
 // MARK ENROLLED
 
 function mark_enrolled(PDO $pdo, int $enrollmentId): void {

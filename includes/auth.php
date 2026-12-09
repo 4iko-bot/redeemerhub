@@ -76,4 +76,20 @@ if ($authType === 'staff' && !empty($allowedRoles) && $loggedInUserRole !== 'ict
     header('Location: ../' . role_home_path($loggedInUserRole));
     exit;
 }
+
+// PARENT MUST PICK A CHILD FIRST
+$page = basename($_SERVER['SCRIPT_NAME']);
+if ($authFolder === 'student' && strtolower($loggedInUserRole) === 'parent' && empty($_SESSION['active_student_id'])
+    && !in_array($page, ['select_student.php', 'check_lrn.php'], true)
+    && !($page === 'enrollment.php' && (isset($_GET['new']) || isset($_POST['switch_to'])))) {
+    require_once __DIR__ . '/enrollment.php';
+    $kids = get_linked_students($pdo, (int) $loggedInUserId);
+    if (count($kids) === 1) {
+        $_SESSION['active_student_id'] = (int) $kids[0]['student_id'];
+    } elseif (count($kids) > 1) {
+        $_SESSION['after_child_pick'] = $page;
+        header('Location: select_student.php?choose=1');
+        exit;
+    }
+}
 }

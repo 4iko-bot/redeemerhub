@@ -19,7 +19,24 @@ if ($studentId !== null) {
 if ($enrollment && $enrollment['enrollment_standing'] === 'enrolled') {
     $data = load_cor_data($pdo, (int) $enrollment['enrollment_id']);
     if ($data) {
-        render_cor_page($data, 'payments.php');
+        if (isset($_GET['embed'])) { render_cor_page($data, 'payments.php', true); exit; }
+        ob_start(); ?>
+<div class="<?= UI_PAGE ?>">
+  <?= ui_header('Certificate of Registration', 'Preview, then print or save as PDF.',
+        '<button type="button" onclick="var w=document.getElementById(\'corFrame\').contentWindow;w.focus();w.print();" class="' . UI_BTN_PRIMARY . '">Print / Save as PDF</button>') ?>
+  <div class="<?= UI_CARD ?> p-3">
+    <iframe id="corFrame" src="certificate.php?embed=1" title="Certificate of Registration preview" class="w-full rounded-lg" style="height:75vh"></iframe>
+  </div>
+</div>
+<?php
+        render_shell([
+            'pageContent' => ob_get_clean(),
+            'pageTitle' => 'Certificate of Registration — RedeemerHub',
+            'userName' => $loggedInUserName,
+            'userRole' => $loggedInUserRole,
+            'activeChildName' => $student['student_first_name'] . ' ' . $student['student_last_name'],
+            'signOutHref' => '../logout.php',
+        ]);
         exit;
     }
 }

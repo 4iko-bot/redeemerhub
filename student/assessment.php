@@ -34,6 +34,7 @@ $steps = [
   ['label' => 'Confirmation'],
 ];
 $currentStep = $studentId !== null ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
+$currentStep = enrollment_display_step($currentStep, $enrollment);
 
 $iv = $enrollment['enrollment_interview_status'] ?? 'not_required';
 $status = $enrollment['enrollment_status'] ?? null;
@@ -101,7 +102,10 @@ ob_start();
       </div>
       <p class="text-sm text-gray-600 mt-3">Please bring the student and a parent or guardian. Can't make it? Contact the school so a new slot can be arranged.</p>
 
-    <?php elseif ($iv === 'completed'): ?>
+        <?php elseif ($iv === 'scheduled'): ?>
+      <p class="text-sm text-gray-600">Your interview schedule is being updated. Please check back or contact the school.</p>
+
+<?php elseif ($iv === 'completed'): ?>
       <?= ui_badge('green', 'Completed') ?>
       <p class="text-sm text-gray-600 mt-3">Assigned cluster: <span class="font-semibold text-gray-900"><?= htmlspecialchars((string) $enrollment['enrollment_strand']) ?></span></p>
     <?php endif; ?>

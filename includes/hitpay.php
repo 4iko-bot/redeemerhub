@@ -20,7 +20,7 @@ function hitpay_http(string $method, string $path, ?array $body = null): array {
     $ch = curl_init($cfg['base_url'] . $path);
     $opts = [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 20,
+        CURLOPT_TIMEOUT => 10,
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_HTTPHEADER => [
             'X-BUSINESS-API-KEY: ' . $cfg['api_key'],
@@ -61,7 +61,7 @@ function hitpay_fetch_request(string $id): ?array {
 
 // HMAC-SHA256 of the RAW webhook body, keyed with your salt, compared to the Hitpay-Signature header.
 function hitpay_valid_signature(string $rawBody, string $signature): bool {
-    $calc = hash_hmac('sha256', $rawBody, hitpay_cfg()['salt']);
+    $calc = hash_hmac('sha256', $rawBody, hitpay_cfg()['webhook_salt'] ?? hitpay_cfg()['salt']);
     return $signature !== '' && hash_equals($calc, $signature);
 }
 
@@ -94,6 +94,25 @@ function hitpay_mark_completed(PDO $pdo, array $hr, string $paymentId): void {
     }
 }
 
+
+
+function hitpay_amount($v): float { return (float) str_replace(',', '', (string) $v); }
+
+function hitpay_is_paid(array $remote): bool {
+    if (($remote['status'] ?? '') === 'completed') return true;
+    foreach (($remote['payments'] ?? []) as $p) {
+        if (in_array($p['status'] ?? '', ['succeeded', 'completed'], true)) return true;
+    }
+    return false;
+}
+
+// Re-check unconfirmed requests whenever the Payments page opens.
+function hitpay_sync_pending(PDO $pdo, int $enrollmentId): void {
+    $s = $pdo->prepare("SELECT hr_request_id FROM hitpay_requests WHERE hr_enrollment_id = ? AND hr_status = 'created' ORDER BY hr_id DESC LIMIT 3");
+    $s->execute([$enrollmentId]);
+    foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $id) hitpay_sync_request($pdo, (string) $id);
+}
+
 // Used on the return page: if the webhook has not arrived yet, ask HitPay ourselves.
 function hitpay_sync_request(PDO $pdo, string $requestId): ?array {
     if ($requestId === '') return null;
@@ -106,8 +125,8 @@ function hitpay_sync_request(PDO $pdo, string $requestId): ?array {
     if (!$hr) return null;
     if ($hr['hr_status'] === 'created' && hitpay_configured()) {
         $remote = hitpay_fetch_request($requestId);
-        if ($remote && ($remote['status'] ?? '') === 'completed'
-            && abs((float) ($remote['amount'] ?? $hr['hr_amount']) - (float) $hr['hr_amount']) < 0.01) {
+        if ($remote && hitpay_is_paid($remote)
+            && abs(hitpay_amount($remote['amount'] ?? $hr['hr_amount']) - (float) $hr['hr_amount']) < 0.01) {
             $payId = '';
             foreach (($remote['payments'] ?? []) as $p) {
                 if (!empty($p['id'])) { $payId = (string) $p['id']; break; }

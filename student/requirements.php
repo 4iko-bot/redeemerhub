@@ -50,10 +50,10 @@ $docConfig = [
 // RESET REVIEW ON CHANGE
 
 function revertApprovalIfNeeded(PDO $pdo, int $enrollmentId): void {
-    $stmt = $pdo->prepare('SELECT enrollment_status FROM enrollments WHERE enrollment_id = ?');
+    $stmt = $pdo->prepare('SELECT enrollment_status, enrollment_standing FROM enrollments WHERE enrollment_id = ?');
     $stmt->execute([$enrollmentId]);
     $row = $stmt->fetch();
-    if ($row && $row['enrollment_status'] === 'approved') {
+    if ($row && $row['enrollment_status'] === 'approved' && $row['enrollment_standing'] !== 'enrolled') {
         $revert = $pdo->prepare(
             'UPDATE enrollments SET enrollment_status = "submitted", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL WHERE enrollment_id = ?'
         );
@@ -184,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // INCOMPLETE AFTER REMOVE
         if (in_array($docType, ENROLLMENT_REQUIRED_DOC_TYPES, true)) {
-            $pdo->prepare('UPDATE enrollments SET enrollment_status = "draft", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL WHERE enrollment_id = ? AND enrollment_status IN ("submitted","approved")')
+            $pdo->prepare('UPDATE enrollments SET enrollment_status = "draft", enrollment_reviewed_by = NULL, enrollment_reviewed_at = NULL WHERE enrollment_id = ? AND enrollment_status IN ("submitted","approved") AND enrollment_standing <> "enrolled"')
                 ->execute([$enrollment['enrollment_id']]);
         } else {
             revertApprovalIfNeeded($pdo, $enrollment['enrollment_id']);
@@ -212,6 +212,7 @@ if ($enrollment) {
 }
 
 $currentStep = $studentId !== null ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
+$currentStep = enrollment_display_step($currentStep, $enrollment);
 
 $docs = [];
 foreach ($docConfig as $id => $config) {
@@ -377,23 +378,27 @@ ob_start();
     $canSubmit = $enrollment && in_array($appStatus, ['draft', 'rejected'], true) && $requiredDone === $requiredTotal;
   ?>
   <?php if ($enrollment): ?>
-  <div class="<?= UI_CARD_BODY ?> mt-6">
-    <h2 class="<?= UI_H2 ?>">Submit Application</h2>
-    <?php if ($appStatus === 'submitted'): ?>
-      <?= ui_alert('info', '<span class="font-semibold">Submitted.</span> The Admissions office is reviewing your form and documents. Replacing or removing a required document will send the application back to draft.') ?>
-    <?php elseif ($appStatus === 'approved'): ?>
-      <?= ui_alert('success', '<span class="font-semibold">Approved by Admissions.</span> Continue on the Assessment page.', '<a href="assessment.php" class="' . UI_BTN_PRIMARY . '">Go to Assessment</a>') ?>
+  <div class="<?= UI_CARD_BODY ?> mt-6 flex items-center justify-between gap-4 flex-wrap">
+    <?php
+      if ($appStatus === 'submitted')     { $t = 'Application submitted'; $m = 'Admissions is reviewing it. Removing a required document sends it back to draft.'; }
+      elseif ($appStatus === 'approved')  { $t = 'Application approved';  $m = 'Continue on the Assessment page.'; }
+      elseif ($appStatus === 'rejected')  { $t = 'Application returned';  $m = 'Fix the form or documents, then submit again.'; }
+      else                                { $t = 'Submit application';    $m = 'Admissions only sees it after you submit.'; }
+    ?>
+    <div class="flex-1 min-w-[240px]">
+      <h2 class="text-lg font-bold text-gray-900"><?= $t ?></h2>
+      <p class="text-sm text-gray-600 mt-1"><?= $m ?></p>
+      <p class="text-xs text-gray-500 mt-1"><?= $requiredDone ?> of <?= $requiredTotal ?> required documents uploaded</p>
+    </div>
+    <?php if ($appStatus === 'approved'): ?>
+      <a href="assessment.php" class="<?= UI_BTN_PRIMARY ?>">Go to Assessment</a>
+    <?php elseif ($appStatus === 'submitted'): ?>
+      <?= ui_badge('amber', 'Under review') ?>
     <?php else: ?>
-      <p class="text-sm text-gray-600 mb-4">
-        <?= $appStatus === 'rejected' ? 'Admissions returned your application. Fix the form or documents, then submit again.' : 'Admissions only sees your application after you submit it. It must have the saved registration form and every required document.' ?>
-      </p>
-      <div class="flex items-center gap-4 flex-wrap">
-        <form method="post" action="requirements.php" onsubmit="return confirm('Submit this application to Admissions?');">
-          <input type="hidden" name="action" value="submit_application">
-          <button type="submit" <?= $canSubmit ? '' : 'disabled' ?> class="<?= $canSubmit ? UI_BTN_FOREST : 'bg-gray-100 text-gray-400 font-medium text-sm px-4 py-2 rounded-lg cursor-not-allowed' ?>"><?= $appStatus === 'rejected' ? 'Resubmit Application' : 'Submit Application' ?></button>
-        </form>
-        <p class="text-sm text-gray-500"><?= $requiredDone ?> of <?= $requiredTotal ?> required documents uploaded<?= $canSubmit ? ' — ready to submit' : '' ?></p>
-      </div>
+      <form method="post" action="requirements.php" onsubmit="return confirm('Submit this application to Admissions?');">
+        <input type="hidden" name="action" value="submit_application">
+        <button type="submit" <?= $canSubmit ? '' : 'disabled' ?> class="<?= $canSubmit ? UI_BTN_FOREST : 'bg-gray-100 text-gray-400 font-medium text-sm px-4 py-2 rounded-lg cursor-not-allowed' ?>"><?= $appStatus === 'rejected' ? 'Resubmit Application' : 'Submit Application' ?></button>
+      </form>
     <?php endif; ?>
   </div>
   <?php endif; ?>

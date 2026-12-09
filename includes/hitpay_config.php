@@ -5,5 +5,5 @@ return [
     'salt'     => getenv('HITPAY_SALT')    ?: 'nsjCzH4HR7DpNf9YCUQBnRc1B9rNIkjLhlXFOX6xuPB7NLCJIS3iofJnZ3LGPVE8',
     'base_url' => 'https://api.sandbox.hit-pay.com/v1', // production: https://api.hit-pay.com/v1
     // Public URL of your project (your ngrok URL + project folder). No trailing slash.
-    'site_url' => 'https://matron-equation-symphony.ngrok-free.dev/redeemerhub',
+    'site_url' => 'https://matron-equation-symphony.ngrok-free.dev/redeemerhub_fromGIT/redeemerhub',
 ];

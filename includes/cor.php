@@ -71,7 +71,7 @@ function load_cor_data(PDO $pdo, int $enrollmentId): ?array {
     ];
 }
 
-function render_cor_page(array $d, string $backHref): void {
+function render_cor_page(array $d, string $backHref, bool $embed = false): void {
     $e = $d['e'];
     $name = trim($e['student_last_name'] . ', ' . $e['student_first_name'] . ' ' . ($e['student_middle_name'] ?? '') . ' ' . ($e['student_extension_name'] ?? ''));
     $h = fn($v) => htmlspecialchars((string) $v);
@@ -91,7 +91,7 @@ function render_cor_page(array $d, string $backHref): void {
   </style>
 </head>
 <body class="min-h-screen bg-page text-slate-800">
-  <div class="no-print max-w-3xl mx-auto px-4 pt-6 flex items-center justify-between gap-3">
+  <div class="no-print max-w-3xl mx-auto px-4 pt-6 flex items-center justify-between gap-3<?= $embed ? ' hidden' : '' ?>">
     <a href="<?= $h($backHref) ?>" class="text-sm font-medium text-primary hover:underline">← Back</a>
     <button type="button" onclick="window.print()" class="bg-primary hover:bg-primary-hover text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors">Print / Save as PDF</button>
   </div>

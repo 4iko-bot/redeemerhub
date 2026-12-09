@@ -26,7 +26,7 @@ $stmt->execute([$requestId]);
 $hr = $stmt->fetch();
 if (!$hr) { http_response_code(200); exit; }
 
-if (isset($d['amount']) && abs((float) $d['amount'] - (float) $hr['hr_amount']) > 0.009) {
+if (isset($d['amount']) && abs(hitpay_amount($d['amount']) - (float) $hr['hr_amount']) > 0.009) {
     error_log('hitpay webhook amount mismatch for ' . $requestId);
     http_response_code(200);
     exit;

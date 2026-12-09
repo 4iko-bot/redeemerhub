@@ -49,6 +49,7 @@ function peso($amount) {
 }
 
 $currentStep = $studentId !== null ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
+$currentStep = enrollment_display_step($currentStep, $enrollment);
 $canUploadPayment = $currentStep >= 3 && $feesConfigured;
 
 // ---- Payment plan chosen by the parent ----
@@ -78,6 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_p
     exit;
 }
 
+$hpPending = false;
+if ($enrollmentId && $_SERVER['REQUEST_METHOD'] === 'GET') hitpay_sync_pending($pdo, $enrollmentId);
+
 // ---- Parent just came back from HitPay checkout ----
 $hpMessage = ['', ''];
 $autoOpen = null;
@@ -90,7 +94,8 @@ if (($_GET['hp'] ?? '') === 'return' && $enrollmentId) {
         } elseif ($hrRow['hr_status'] === 'claimed') {
             $hpMessage = ['success', 'Payment received and recorded. Thank you!'];
         } else {
-            $hpMessage = ['info', 'HitPay has not confirmed the payment yet. If you already paid, refresh this page in a few seconds.'];
+            $hpPending = true;
+            $hpMessage = ['info', 'Checking your payment with HitPay. This page refreshes by itself for about a minute; do not pay again if you were already charged.'];
         }
     }
 }
@@ -158,7 +163,7 @@ if (!is_dir($uploadDir)) {
 $methodLabels = [
     'bank_transfer' => 'Bank Transfer',
     'gcash' => 'Gcash',
-    'hitpay' => 'HitPay (online checkout)',
+    'hitpay' => 'HitPay',
 ];
 
 if (
@@ -325,7 +330,7 @@ ob_start();
         The Treasury Office will review them and update their status.
       </p>
     </div>
-  <?php else: ?>
+  <?php elseif (!$hpPending): ?>
     <div class="bg-status-blue-bg text-status-blue-text rounded-xl px-4 py-3 mb-6 text-sm"><p>
         <span class="font-semibold">Clear to pay!</span>
         The application has been approved. Upload proof of payment below once tuition has been settled.
@@ -696,7 +701,14 @@ ob_start();
   }
   function validateBeforeSubmit() { return el('paymentMethodInput').value !== ''; }
 
-  <?php if ($autoOpen): ?>
+    <?php if ($hpPending && (int) ($_GET['try'] ?? 0) < 15): ?>
+  setTimeout(function () {
+    var u = new URL(location.href);
+    u.searchParams.set('try', (+u.searchParams.get('try') || 0) + 1);
+    location.replace(u);
+  }, 4000);
+  <?php endif; ?>
+<?php if ($autoOpen): ?>
   document.addEventListener('DOMContentLoaded', function () {
     openHitpayProof(<?= json_encode($autoOpen['key']) ?>, <?= json_encode($autoOpen['req']) ?>, <?= json_encode($autoOpen['ref']) ?>);
   });

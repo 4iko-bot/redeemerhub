@@ -224,16 +224,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newIv = $isShsSave ? ($oldIv === 'not_required' ? 'pending' : $oldIv) : 'not_required';
                 $newWin = $newIv === 'scheduled' || $newIv === 'completed' ? ($enrollment['enrollment_interview_window_id'] ?? null) : null;
                 $intended = $formData['intendedCourse'] !== '' ? $formData['intendedCourse'] : null;
+                // Saving never submits. Only the Submit button on Requirements does.
+                $newStatus = $enrollment['enrollment_status'] ?? 'draft';
+                if ($newStatus === 'approved' && ($enrollment['enrollment_standing'] ?? '') !== 'enrolled') $newStatus = 'submitted';
 
                 if ($enrollment) {
                     $updE = $pdo->prepare(
-                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_intended_course = ?, enrollment_interview_status = ?, enrollment_interview_window_id = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = "submitted", enrollment_review_reason = NULL, enrollment_review_note = NULL WHERE enrollment_id = ?'
+                        'UPDATE enrollments SET enrollment_grade_level = ?, enrollment_strand = ?, enrollment_intended_course = ?, enrollment_interview_status = ?, enrollment_interview_window_id = ?, enrollment_last_school_attended = ?, enrollment_school_address = ?, enrollment_general_average = ?, enrollment_reasons_for_leaving = ?, enrollment_status = ? WHERE enrollment_id = ?'
                     );
                     $updE->execute([
                         $formData['gradeLevel'], $keepStrand, $intended, $newIv, $newWin,
                         $formData['lastSchool'], $formData['schoolAddress'], $formData['generalAverage'],
                         $formData['reasonsForLeaving'] !== '' ? $formData['reasonsForLeaving'] : null,
-                        $enrollment['enrollment_id'],
+                        $newStatus, $enrollment['enrollment_id'],
                     ]);
                 } else {
                     $insE = $pdo->prepare(
@@ -274,6 +277,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $saved = isset($_GET['saved']);
 $currentStep = ($studentId && !$newChildMode) ? get_enrollment_current_step($pdo, $studentId, $currentSy['sy_id']) : 0;
+$currentStep = enrollment_display_step($currentStep, $enrollment);
 
 $age = calculateAge($formData['birthDate']);
 $isSeniorHigh = in_array($formData['gradeLevel'], $shsGrades, true);

@@ -219,7 +219,7 @@ ob_start();
     </div>
   </div>
 
-  <div class="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+  <div class="space-y-6">
     <!-- FEES + TUITION PER GRADE -->
     <div class="space-y-6 min-w-0">
       <div class="<?= UI_CARD ?> overflow-hidden">
@@ -260,6 +260,26 @@ ob_start();
                     </div>
                   </td>
                 </tr>
+                <?php if ($f['fee_category'] === 'tuition' && $f['fee_is_active']): ?>
+                <tr><td colspan="6" class="px-5 pb-4">
+                  <details>
+                    <summary class="cursor-pointer text-xs font-semibold text-primary">Installment breakdown for <?= htmlspecialchars($f['fee_label']) ?></summary>
+                    <div class="grid md:grid-cols-3 gap-3 mt-3 items-start">
+                      <?php foreach (PAYMENT_PLANS as $type => $meta): ?>
+                        <div class="rounded-lg border border-gray-200 p-3">
+                          <p class="text-xs font-bold text-gray-900 mb-2"><?= htmlspecialchars($meta['label']) ?></p>
+                          <?php foreach (build_installments($pdo, $syId, (float) $f['fee_amount'], $type) as $i): ?>
+                            <div class="flex justify-between gap-2 text-xs py-1">
+                              <span class="text-gray-500"><?= htmlspecialchars($i['label']) ?> · <?= htmlspecialchars($i['date']) ?></span>
+                              <span class="font-medium text-gray-900 whitespace-nowrap"><?= peso_fmt($i['amount']) ?></span>
+                            </div>
+                          <?php endforeach; ?>
+                        </div>
+                      <?php endforeach; ?>
+                    </div>
+                  </details>
+                </td></tr>
+                <?php endif; ?>
               <?php endforeach; ?>
             </tbody>
           </table>
@@ -286,7 +306,9 @@ ob_start();
 
     <!-- PAYMENT PLAN + PRICE LISTS -->
     <div class="space-y-6 min-w-0">
-      <form method="POST" class="<?= UI_CARD_BODY ?>" id="planForm">
+      <details class="<?= UI_CARD ?>"<?= ($errors && ($_POST['action'] ?? '') === 'save_plan') ? ' open' : '' ?>>
+      <summary class="cursor-pointer p-6 text-sm font-semibold text-gray-900">Default plan for walk-in payments and older records</summary>
+      <form method="POST" class="px-6 pb-6" id="planForm">
         <h2 class="<?= UI_H2 ?> mb-1">Payment plan</h2>
         <p class="text-sm text-gray-500 mb-5">Split the tuition into installments. The <span class="font-medium">1st row is the downpayment</span>: once Treasury verifies it, the student is enrolled. Leave the date blank for "Upon enrollment".</p>
         <input type="hidden" name="action" value="save_plan"><input type="hidden" name="sy_id" value="<?= $syId ?>">
@@ -316,6 +338,7 @@ ob_start();
         <p id="planHint" class="text-xs mt-1.5 text-gray-500">Percentages must add up to exactly 100%.</p>
         <button type="submit" id="planSave" class="<?= UI_BTN_PRIMARY ?> mt-4 w-full">Save payment plan</button>
       </form>
+      </details>
 
       <div class="<?= UI_CARD_BODY ?>">
         <h2 class="<?= UI_H2 ?> mb-1">Price lists</h2>

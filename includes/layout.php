@@ -194,9 +194,20 @@ function ui_alert(string $type, string $html, string $actionHtml = ''): string {
         'info'    => 'bg-status-blue-bg text-status-blue-text',
     ];
     $color = $colors[$type] ?? $colors['info'];
-    $out = '<div class="' . $color . ' rounded-xl px-4 py-3 mb-6 text-sm' . ($actionHtml !== '' ? ' flex items-center justify-between gap-3 flex-wrap' : '') . '" role="' . ($type === 'error' ? 'alert' : 'status') . '">';
-    $out .= $actionHtml !== '' ? '<div class="min-w-0">' . $html . '</div><div class="shrink-0">' . $actionHtml . '</div>' : $html;
+    $out = '<div class="' . $color . ' rounded-xl px-5 py-4 mb-6 text-sm' . ($actionHtml !== '' ? ' flex items-center justify-between gap-4 flex-wrap' : '') . '" role="' . ($type === 'error' ? 'alert' : 'status') . '">';
+    $out .= $actionHtml !== '' ? '<div class="flex-1 min-w-[240px] leading-6">' . $html . '</div><div class="shrink-0">' . $actionHtml . '</div>' : $html;
     return $out . '</div>';
+}
+
+// PROOF BUTTON (never links to a file that isn't there)
+function ui_proof_link(?string $path, string $attrs = ''): string {
+    $base = 'inline-block whitespace-nowrap border font-medium text-xs px-3 py-1.5 rounded-lg transition-colors ';
+    $path = ltrim(str_replace('../', '', (string) $path), '/');
+    if ($path !== '' && is_file(__DIR__ . '/../' . $path)) {
+        $url = '../' . implode('/', array_map('rawurlencode', explode('/', $path)));
+        return '<a href="' . $url . '" target="_blank" ' . $attrs . ' class="view-link ' . $base . 'border-primary text-primary hover:bg-blue-50">View Proof</a>';
+    }
+    return '<button type="button" ' . $attrs . ' class="view-link ' . $base . 'border-gray-300 text-gray-400">' . ($path === '' ? 'No file' : 'File missing') . '</button>';
 }
 
 // ALERT LIST

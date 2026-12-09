@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/layout.php';
 $staffRoles = ['admissions', 'treasury', 'registrar', 'faculty', 'principal', 'ict_head', 'guidance'];
 $isStaff = in_array($loggedInUserRole, $staffRoles, true);
 // ROLE ACCESS
-$canManage = $isStaff && $loggedInUserRole !== 'admissions';
+$canManage = in_array($loggedInUserRole, ['principal', 'ict_head'], true);
 
 $categories = ['Enrollment', 'Scholarship', 'Finance', 'General'];
 $categoryStyles = [
@@ -149,7 +149,7 @@ ob_start();
                       "category" => $a["announce_category"],
                       "audience" => $a["announce_audience"],
                       "pinned" => (bool) $a["announce_pinned"],
-                    ]) ?>)'
+                    ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) ?>)'
                     class="text-xs font-medium text-primary hover:underline">
                     Edit
                   </button>
